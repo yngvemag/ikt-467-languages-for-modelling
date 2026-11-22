@@ -1,0 +1,310 @@
+/* ===================================================
+   OPINION SIMULATION — app.css
+   Design tokens + layout + Radzen component overrides
+   =================================================== */
+
+h1:focus { outline: none; }
+
+/* ── Design tokens ── */
+:root {
+    --app-ink:            #14213d;
+    --app-muted:          #667085;
+    --app-primary:        #315efb;
+    --app-primary-dark:   #244bd1;
+    --app-border:         #e4e9f2;
+    --app-surface-raised: #ffffff;
+    --app-surface:        #f5f7fb;
+    --app-radius:         0.75rem;
+    --app-shadow:         0 0.5rem 1.5rem rgba(20, 33, 61, 0.07);
+}
+
+/* ── Base ── */
+html, body {
+    background: var(--app-surface);
+    color: var(--app-ink);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system,
+                 BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: -0.01em;
+}
+
+.app-shell { min-height: 100vh; }
+
+/* ── Nav / brand ── */
+.brand-mark {
+    display: inline-grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border-radius: 0.75rem;
+    background: var(--app-primary);
+    color: #fff;
+    font-weight: 700;
+    box-shadow: 0 0.35rem 0.8rem rgba(49, 94, 251, 0.22);
+}
+
+/* ── Eyebrow label ── */
+.eyebrow {
+    color: var(--app-primary);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+/* ── Gear icon circle ── */
+.icon-circle {
+    display: inline-grid;
+    flex-shrink: 0;
+    width: 2.4rem;
+    height: 2.4rem;
+    place-items: center;
+    border-radius: 50%;
+    background: #eef2ff;
+    color: var(--app-primary);
+    font-size: 1.1rem;
+}
+
+/* ─────────────────────────────────────────────────
+   WORKSPACE GRID
+───────────────────────────────────────────────── */
+.workspace-grid {
+    max-width: 1320px;
+    margin-inline: auto;
+}
+
+/* ─────────────────────────────────────────────────
+   CONFIG CARD
+───────────────────────────────────────────────── */
+.config-card {
+    background: var(--app-surface-raised);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    box-shadow: var(--app-shadow);
+    padding: 1.75rem;
+    position: sticky;
+    top: 1.25rem;
+}
+
+.config-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 0.25rem;
+}
+
+/* ── Parameter sections ── */
+.param-section {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--app-border);
+}
+
+.param-section-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--app-ink);
+    margin-bottom: 0.7rem;
+}
+
+.param-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.7rem;
+}
+
+.param-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.param-field > label {
+    color: var(--app-muted);
+    font-size: 0.775rem;
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+/* Make RadzenNumeric fill its cell */
+.param-field .rz-numeric,
+.param-field .rz-inputnumber {
+    width: 100%;
+}
+
+/* ── Toggle list ── */
+.toggle-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.toggle-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.875rem;
+    color: var(--app-ink);
+}
+
+/* ─────────────────────────────────────────────────
+   RESULTS PANEL
+───────────────────────────────────────────────── */
+.results-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding-inline: 0.1rem;
+}
+
+/* ── Metric row ── */
+.metric-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.75rem;
+}
+
+.metric-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 6rem;
+    padding: 1rem 1.1rem;
+    background: var(--app-surface-raised);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    box-shadow: 0 0.2rem 0.75rem rgba(20, 33, 61, 0.04);
+}
+
+.metric-label {
+    color: var(--app-muted);
+    font-size: 0.775rem;
+    font-weight: 500;
+}
+
+.metric-card strong {
+    display: block;
+    margin-top: auto;
+    padding-top: 0.4rem;
+    font-size: 1.35rem;
+    letter-spacing: -0.02em;
+}
+
+.metric-empty { color: var(--app-muted); }
+
+/* ── Chart cards ── */
+.chart-card {
+    background: var(--app-surface-raised);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    box-shadow: var(--app-shadow);
+    padding: 1.35rem 1.4rem;
+    overflow: hidden;
+}
+
+.chart-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.6rem;
+}
+
+.chart-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1d2b4d;
+    letter-spacing: -0.02em;
+    margin: 0;
+}
+
+/* ── Badge pill (Final state / Snapshots) ── */
+.badge-pill {
+    display: inline-block;
+    padding: 0.28em 0.75em;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1;
+    border-radius: 999px;
+    background: #f3f4f6;
+    border: 1px solid var(--app-border);
+    color: var(--app-muted);
+    white-space: nowrap;
+}
+
+/* ── Radzen chart shell ── */
+.radzen-chart-shell {
+    min-height: 14rem;
+    padding-top: 0.25rem;
+}
+
+.rz-chart text {
+    fill: var(--app-muted);
+    font-family: inherit;
+    font-size: 0.72rem;
+}
+
+/* ── Summary list (Target summary) ── */
+.summary-list div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.summary-list div:last-child { border-bottom: 0; }
+
+.summary-list dt,
+.summary-list dd { margin: 0; font-size: 0.875rem; }
+
+.summary-list dt { color: var(--app-muted); font-weight: 500; }
+.summary-list dd { font-weight: 600; color: var(--app-ink); }
+
+/* ─────────────────────────────────────────────────
+   RADZEN COMPONENT OVERRIDES
+───────────────────────────────────────────────── */
+.status-alert { margin-bottom: 0.75rem; }
+.status-alert .rz-alert { margin: 0; }
+
+.rz-button.rz-variant-filled.rz-primary {
+    background: var(--app-primary);
+    border-color: var(--app-primary);
+    box-shadow: 0 0.4rem 0.9rem rgba(49, 94, 251, 0.22);
+}
+
+.rz-button.rz-variant-filled.rz-primary:hover,
+.rz-button.rz-variant-filled.rz-primary:focus {
+    background: var(--app-primary-dark);
+    border-color: var(--app-primary-dark);
+}
+
+.rz-button.rz-variant-outlined.rz-secondary {
+    color: var(--app-muted);
+    border-color: var(--app-border);
+}
+
+/* ─────────────────────────────────────────────────
+   RESPONSIVE
+───────────────────────────────────────────────── */
+@media (max-width: 1199.98px) {
+    .config-card { position: static; }
+}
+
+@media (max-width: 767.98px) {
+    .metric-row { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ─────────────────────────────────────────────────
+   BLAZOR INTERNALS
+───────────────────────────────────────────────── */
+.valid.modified:not([type=checkbox]) { outline: 1px solid #26b050; }
+.invalid                             { outline: 1px solid #e50000; }
+.validation-message                  { color: #e50000; font-size: 0.78rem; }
+
+.blazor-error-boundary {
+    background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=) no-repeat 1rem/1.8rem, #b32121;
+    padding: 1rem 1rem 1rem 3.7rem;
+    color: white;
+}
+
+.blazor-error-boundary::after { content: "An error has occurred."; }
