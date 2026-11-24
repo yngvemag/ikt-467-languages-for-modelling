@@ -1,0 +1,1265 @@
+@page "/"
+@rendermode InteractiveServer
+@using System.Text.Json
+@using System.Globalization
+@inject IConfigurationRepository ConfigRepo
+@inject IRunLogRepository RunLogRepo
+@inject SimulationOrchestrator Orchestrator
+
+<PageTitle>Opinion simulation</PageTitle>
+
+<div class="workspace-grid row g-0 align-items-start">
+
+    @* ── LEFT: CONFIGURATION ── *@
+    <aside class="col-12 col-xl-4 pe-xl-4 pb-4 pb-xl-0">
+        <div class="config-card">
+
+            <div class="config-card-header">
+                <div>
+                    <p class="eyebrow mb-1">Configuration</p>
+                    <h1 class="h3 fw-semibold mb-1">Set up an experiment</h1>
+                    <p class="text-body-secondary small mb-0">Define the population and interaction rules.</p>
+                </div>
+                <span class="icon-circle" aria-hidden="true">⚙</span>
+            </div>
+
+            @* Config selector *@
+            <div class="param-section">
+                <p class="param-section-label">Saved configurations</p>
+                <div class="d-flex gap-2 align-items-center">
+                    <RadzenDropDown TValue="int?"
+                                    Data="_configOptions"
+                                    TextProperty="Label"
+                                    ValueProperty="Value"
+                                    Value="@(_selectedConfigId == 0 ? (int?)null : _selectedConfigId)"
+                                    ValueChanged="OnConfigSelected"
+                                    Placeholder="-- New configuration --"
+                                    AllowClear="true"
+                                    class="flex-grow-1" />
+                    <RadzenButton Icon="add"
+                                  ButtonStyle="ButtonStyle.Secondary"
+                                  Variant="Variant.Text"
+                                  Size="ButtonSize.Small"
+                                  Click="NewConfig"
+                                  title="New configuration" />
+                    <RadzenButton Icon="delete"
+                                  ButtonStyle="ButtonStyle.Danger"
+                                  Variant="Variant.Text"
+                                  Size="ButtonSize.Small"
+                                  Disabled="_selectedConfigId == 0"
+                                  Click="DeleteConfig"
+                                  title="Delete configuration" />
+                </div>
+            </div>
+
+            <EditForm Model="_editConfig" OnValidSubmit="SaveAndRun">
+                <DataAnnotationsValidator />
+
+                @* Config name *@
+                <div class="param-section">
+                    <p class="param-section-label">Name</p>
+                    <div class="param-field">
+                        <RadzenTextBox @bind-Value="_editConfig.Name" class="w-100" />
+                    </div>
+                </div>
+
+                @* Run setup *@
+                <div class="param-section">
+                    <p class="param-section-label">Run setup</p>
+                    <div class="param-grid">
+                        <div class="param-field">
+                            <label>Population</label>
+                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.PopulationSize"
+                                          Min="2" Max="1000000" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Steps</label>
+                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.Steps"
+                                          Min="1" Max="10000000" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Seed</label>
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <RadzenSwitch Value="@(_editConfig.Seed.HasValue)"
+                                              ValueChanged="@((bool v) => _editConfig.Seed = v ? (_editConfig.Seed ?? 42) : null)" />
+                                <span class="small text-body-secondary">@(_editConfig.Seed.HasValue ? "Fixed" : "Random")</span>
+                            </div>
+                            @if (_editConfig.Seed.HasValue)
+                            {
+                                <RadzenNumeric TValue="int" Value="@_editConfig.Seed.Value"
+                                              ValueChanged="@((int v) => _editConfig.Seed = v)"
+                                              Min="0" class="w-100" />
+                            }
+                        </div>
+                        <div class="param-field">
+                            <label>Snapshot interval</label>
+                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.SnapshotInterval"
+                                          Min="1" Max="10000000" class="w-100" />
+                        </div>
+                    </div>
+                </div>
+
+                @* Ordinary interaction *@
+                <div class="param-section">
+                    <p class="param-section-label">Ordinary interaction</p>
+                    <div class="param-grid">
+                        <div class="param-field">
+                            <label>Threshold <em>d</em></label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.ConfidenceThreshold"
+                                          Min="0" Max="1" Step="0.01" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Convergence <em>mu</em></label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.ConvergenceRate"
+                                          Min="@(0.01m)" Max="@(0.5m)" Step="0.01" class="w-100" />
+                        </div>
+                    </div>
+                </div>
+
+                @* Influencer extension *@
+                <div class="param-section">
+                    <p class="param-section-label">Influencer extension</p>
+                    <div class="param-grid">
+                        <div class="param-field">
+                            <label>Count</label>
+                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.InfluencerCount"
+                                          Min="0" Max="999999" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Target opinion</label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerTarget"
+                                          Min="0" Max="1" Step="0.01" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Threshold</label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerThreshold"
+                                          Min="0" Max="1" Step="0.01" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Strength</label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerStrength"
+                                          Min="0" Max="1" Step="0.01" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Resistance <em>mu</em></label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerResistance"
+                                          Min="@(0.0m)" Max="@(0.5m)" Step="0.01" class="w-100" />
+                        </div>
+                        <div class="param-field">
+                            <label>Cluster tolerance</label>
+                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.ClusterTolerance"
+                                          Min="0" Max="1" Step="0.001" class="w-100" />
+                        </div>
+                    </div>
+                </div>
+
+                @* Recording *@
+                <div class="param-section">
+                    <p class="param-section-label">Recording</p>
+                    <div class="toggle-list">
+                        <div class="toggle-item">
+                            <RadzenSwitch @bind-Value="_editConfig.RecordSnapshots" />
+                            <span>Record snapshots</span>
+                        </div>
+                        <div class="toggle-item">
+                            <RadzenSwitch @bind-Value="_editConfig.RecordEncounterHistory" />
+                            <span>Record encounter history</span>
+                        </div>
+                    </div>
+                </div>
+
+                @* Model selector *@
+                <div class="param-section">
+                    <p class="param-section-label">Model</p>
+                    <RadzenDropDown TValue="string"
+                                    Data="Orchestrator.ModelNames"
+                                    @bind-Value="_selectedModelName"
+                                    class="w-100" />
+                </div>
+
+                @* Watch-agent selector (step mode only) *@
+                @if (_stepModeActive)
+                {
+                    <div class="param-section">
+                        <p class="param-section-label">Watch agent</p>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <RadzenDropDown TValue="string"
+                                            Data="AgentTypeFilters"
+                                            TextProperty="Label"
+                                            ValueProperty="Value"
+                                            @bind-Value="_agentTypeFilter"
+                                            Style="width:150px"
+                                            Change="@(_ => _watchedAgentId = null)" />
+                            <RadzenDropDown TValue="int?"
+                                            Data="@GetFilteredAgentOptions()"
+                                            TextProperty="Label"
+                                            ValueProperty="AgentId"
+                                            Value="_watchedAgentId"
+                                            ValueChanged="@((int? v) => _watchedAgentId = v)"
+                                            Placeholder="-- any agent --"
+                                            AllowClear="true"
+                                            AllowFiltering="true"
+                                            class="flex-grow-1" />
+                        </div>
+                    </div>
+                }
+
+                @* Action buttons *@
+                <div class="d-flex gap-2 mt-3 align-items-center flex-wrap">
+                    <RadzenButton ButtonType="ButtonType.Button"
+                                  Text="Save"
+                                  Variant="Variant.Outlined"
+                                  ButtonStyle="ButtonStyle.Secondary"
+                                  Size="ButtonSize.Medium"
+                                  Click="SaveConfig"
+                                  class="flex-grow-1" />
+                    <div class="d-flex align-items-center gap-2">
+                        <RadzenSwitch @bind-Value="_isStepMode" Disabled="_isRunning || _stepModeActive" />
+                        <span class="small text-body-secondary">Step mode</span>
+                    </div>
+                    <RadzenButton ButtonType="ButtonType.Submit"
+                                  Text="@GetRunButtonText()"
+                                  Disabled="@(_isRunning || _stepModeActive)"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  Size="ButtonSize.Medium"
+                                  class="flex-grow-1" />
+                    @if (_isRunning)
+                    {
+                        <RadzenButton ButtonType="ButtonType.Button"
+                                      Text="Stop"
+                                      ButtonStyle="ButtonStyle.Danger"
+                                      Size="ButtonSize.Medium"
+                                      Click="StopSimulation" />
+                    }
+                </div>
+            </EditForm>
+        </div>
+    </aside>
+
+    @* ── RIGHT: RESULTS ── *@
+    <div class="col-12 col-xl-8">
+
+        <div class="results-header mb-3">
+            <div>
+                <p class="eyebrow mb-1">Results workspace</p>
+                <h2 class="h3 fw-semibold mb-1">Inspect the population</h2>
+                <p class="text-body-secondary small mb-0">Charts and summaries will appear after a run.</p>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_errorMessage))
+        {
+            <RadzenAlert AlertStyle="AlertStyle.Danger" AllowClose="true" Close="@(() => { _errorMessage = null; })" class="mb-3">
+                @_errorMessage
+            </RadzenAlert>
+        }
+
+        @* Progress bar *@
+        @if (_isRunning)
+        {
+            <div class="mb-3">
+                <RadzenProgressBar Value="_progressPercent" Max="100" ShowValue="true" class="w-100" />
+            </div>
+        }
+
+        @* Metric cards *@
+        <div class="metric-row mb-3">
+            <div class="metric-card">
+                <span class="metric-label">Status</span>
+                <strong>@_status</strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">Progress</span>
+                <strong>
+                    @if (_stepModeActive)
+                    {
+                        @($"{Orchestrator.SteppableModel?.CurrentStep ?? 0}/{Orchestrator.SteppableModel?.TotalSteps ?? 0}")
+                    }
+                    else
+                    {
+                        @($"{_progressPercent}%")
+                    }
+                </strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">Clusters</span>
+                <strong class="@(_clusterCount == 0 ? "metric-empty" : "")">
+                    @(_clusterCount == 0 ? "--" : _clusterCount.ToString())
+                </strong>
+            </div>
+            <div class="metric-card">
+                <span class="metric-label">Mean opinion</span>
+                <strong class="@(_meanOpinion == 0 && _status == "Ready" ? "metric-empty" : "")">
+                    @(_status == "Ready" ? "--" : _meanOpinion.ToString("F3"))
+                </strong>
+            </div>
+        </div>
+
+        @* Step mode controls — immediately above the encounter panel *@
+        @if (_stepModeActive)
+        {
+            <div class="d-flex gap-2 mb-3 flex-wrap">
+                @* Phase 1: pick agents + compute expected outcome *@
+                <RadzenButton ButtonType="ButtonType.Button"
+                              Text="Prepare meeting"
+                              ButtonStyle="ButtonStyle.Info"
+                              Size="ButtonSize.Medium"
+                              Disabled="@((Orchestrator.SteppableModel?.IsComplete ?? true) || _meetingPreviewed)"
+                              Click="PrepareStep"
+                              class="flex-grow-1" />
+                @* Phase 2: apply the prepared outcome (only shown after Prepare) *@
+                @if (_meetingPreviewed)
+                {
+                    <RadzenButton ButtonType="ButtonType.Button"
+                                  Text="Apply meeting"
+                                  ButtonStyle="ButtonStyle.Success"
+                                  Size="ButtonSize.Medium"
+                                  Click="CommitMeeting"
+                                  class="flex-grow-1" />
+                }
+                <RadzenButton ButtonType="ButtonType.Button"
+                              Text="Reset"
+                              ButtonStyle="ButtonStyle.Warning"
+                              Variant="Variant.Outlined"
+                              Size="ButtonSize.Medium"
+                              Click="ResetStepMode" />
+            </div>
+        }
+
+        @* Encounter info panel (step mode only) — shows preview or committed encounter *@
+        @{
+            var _displayEnc   = _meetingPreviewed
+                ? Orchestrator.SteppableModel?.PreviewedEncounter
+                : Orchestrator.SteppableModel?.LastEncounter;
+        }
+        @if (_stepModeActive && _displayEnc is { } enc)
+        {
+            bool encInvolvesWatched = _watchedAgentId.HasValue &&
+                (enc.AgentAId == _watchedAgentId || enc.AgentBId == _watchedAgentId);
+            <div class="chart-card mb-3 small">
+                <div class="chart-card-header">
+                    @if (_meetingPreviewed)
+                    {
+                        <h3 class="chart-title">Meeting — step @enc.Step <span class="text-body-secondary fw-normal">(before)</span></h3>
+                    }
+                    else
+                    {
+                        <h3 class="chart-title">Meeting — step @enc.Step <span class="text-body-secondary fw-normal">(after)</span></h3>
+                    }
+                    @if (encInvolvesWatched)
+                    {
+                        <span class="badge-pill">Watched</span>
+                    }
+                </div>
+
+                @if (_meetingPreviewed)
+                {
+                    @* Before phase: show current opinions only — no predicted values *@
+                    <div class="d-flex gap-4 flex-wrap mb-2">
+                        <div>
+                            <span class="text-body-secondary">Agent @enc.AgentAId</span><br/>
+                            <strong style="color:@OpinionToColor(enc.OpinionABefore)">@enc.OpinionABefore.ToString("F4", CultureInfo.InvariantCulture)</strong>
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Agent @enc.AgentBId</span><br/>
+                            <strong style="color:@OpinionToColor(enc.OpinionBBefore)">@enc.OpinionBBefore.ToString("F4", CultureInfo.InvariantCulture)</strong>
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Will interact</span><br/>
+                            <strong>@(enc.Interacted ? "Yes" : "No")</strong>
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Threshold <em>d</em></span><br/>
+                            @_editConfig.ConfidenceThreshold.ToString("F3", CultureInfo.InvariantCulture)
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Convergence <em>mu</em></span><br/>
+                            @_editConfig.ConvergenceRate.ToString("F3", CultureInfo.InvariantCulture)
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @* After phase: show before → after for both agents *@
+                    <div class="d-flex gap-4 flex-wrap mb-2">
+                        <div>
+                            <span class="text-body-secondary">Agent @enc.AgentAId</span><br/>
+                            @enc.OpinionABefore.ToString("F4", CultureInfo.InvariantCulture)
+                            → <strong style="color:@OpinionToColor(enc.OpinionAAfter)">@enc.OpinionAAfter.ToString("F4", CultureInfo.InvariantCulture)</strong>
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Agent @enc.AgentBId</span><br/>
+                            @enc.OpinionBBefore.ToString("F4", CultureInfo.InvariantCulture)
+                            → <strong style="color:@OpinionToColor(enc.OpinionBAfter)">@enc.OpinionBAfter.ToString("F4", CultureInfo.InvariantCulture)</strong>
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Interacted</span><br/>
+                            <strong>@(enc.Interacted ? "Yes" : "No")</strong>
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Threshold <em>d</em></span><br/>
+                            @_editConfig.ConfidenceThreshold.ToString("F3", CultureInfo.InvariantCulture)
+                        </div>
+                        <div>
+                            <span class="text-body-secondary">Convergence <em>mu</em></span><br/>
+                            @_editConfig.ConvergenceRate.ToString("F3", CultureInfo.InvariantCulture)
+                        </div>
+                    </div>
+                }
+
+                @BuildMeetingMovementSvg(enc, _meetingPreviewed)
+            </div>
+        }
+
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-lg-7">
+                <div class="chart-card h-100">
+                    <div class="chart-card-header">
+                        <h3 class="chart-title">Opinion distribution</h3>
+                        @if (_stepModeActive)
+                        {
+                            <span class="badge-pill">Step @(Orchestrator.SteppableModel?.CurrentStep ?? 0)</span>
+                        }
+                        else if (_isRunning)
+                        {
+                            <span class="badge-pill">Live</span>
+                        }
+                        else if (_replayActive && _replaySnapshots.Count > 0)
+                        {
+                            <span class="badge-pill">Snapshot @(_replayIndex + 1) / @_replaySnapshots.Count</span>
+                        }
+                        else
+                        {
+                            <span class="badge-pill">Final state</span>
+                        }
+                    </div>
+
+                    @* Distribution controls *@
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <label class="small text-body-secondary mb-0">Bins</label>
+                        <RadzenNumeric TValue="int" Value="_distributionBins"
+                                      ValueChanged="@((int v) => { _distributionBins = v; UpdateBarData(); })"
+                                      Min="2" Max="100" Style="width:80px" />
+                        <RadzenButton Text="@(_showDotPlot ? "Histogram" : "Agents")"
+                                      ButtonStyle="ButtonStyle.Primary"
+                                      Variant="Variant.Outlined"
+                                      Size="ButtonSize.ExtraSmall"
+                                      Click="TogglePlotMode" />
+                    </div>
+
+                    @* Histogram: plain div bars — Blazor diffs natively, no SVG namespace issues *@
+                    @if (!_showDotPlot)
+                    {
+                        <div style="display:flex; align-items:flex-end; height:165px; border-bottom:1px solid #aaa; padding:0 2px; gap:1px; overflow:hidden;">
+                            @foreach (var bar in _barData)
+                            {
+                                <div style="flex:1; min-width:1px; height:@(bar.Pct.ToString("F1", CultureInfo.InvariantCulture))%; background-color:@bar.Color;"></div>
+                            }
+                            @if (_barData.Count == 0)
+                            {
+                                <div style="flex:1; display:flex; align-items:center; justify-content:center;">
+                                    <small class="text-body-secondary">No data yet</small>
+                                </div>
+                            }
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:2px 2px 0;">
+                            <small class="text-body-secondary">0.0</small>
+                            <small class="text-body-secondary">1.0</small>
+                        </div>
+                    }
+                    else
+                    {
+                        @* Dot plot: wrapper div fixes height so SVG can fill 100%×100% with no aspect-ratio margin *@
+                        @BuildDotPlotSvg()
+                    }
+
+                    @* Replay controls *@
+                    @if (_replaySnapshots.Count > 0)
+                    {
+                        <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+                            @if (!_replayActive)
+                            {
+                                <RadzenButton Text="Replay snapshots"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              Variant="Variant.Outlined"
+                                              Size="ButtonSize.ExtraSmall"
+                                              Click="ReplayEnter" />
+                                <span class="small text-body-secondary">@_replaySnapshots.Count snapshots</span>
+                            }
+                            else
+                            {
+                                <RadzenButton Text="◀ Prev"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              Variant="Variant.Outlined"
+                                              Size="ButtonSize.ExtraSmall"
+                                              Disabled="_replayIndex <= 0"
+                                              Click="ReplayPrev" />
+                                <span class="small text-body-secondary">
+                                    @(_replayIndex + 1) / @_replaySnapshots.Count
+                                </span>
+                                <RadzenButton Text="Next ▶"
+                                              ButtonStyle="ButtonStyle.Secondary"
+                                              Variant="Variant.Outlined"
+                                              Size="ButtonSize.ExtraSmall"
+                                              Disabled="_replayIndex >= _replaySnapshots.Count - 1"
+                                              Click="ReplayNext" />
+                                <RadzenButton Text="✕ Exit"
+                                              ButtonStyle="ButtonStyle.Light"
+                                              Variant="Variant.Text"
+                                              Size="ButtonSize.ExtraSmall"
+                                              Click="ReplayExit" />
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="col-12 col-lg-5">
+                <div class="chart-card h-100">
+                    <h3 class="chart-title mb-3">Target summary</h3>
+                    <dl class="summary-list mb-0">
+                        <div>
+                            <dt>Influencer target</dt>
+                            <dd>@(_lastResult is null ? "--" : _editConfig.InfluencerTarget.ToString("F2"))</dd>
+                        </div>
+                        <div>
+                            <dt>Mean vs. target</dt>
+                            <dd>@(_lastResult is null ? "--" : Math.Abs(_lastResult.FinalMeanOpinion - _editConfig.InfluencerTarget).ToString("F3"))</dd>
+                        </div>
+                        <div>
+                            <dt>Directly influenced</dt>
+                            <dd>@(_lastResult is null ? "--" : _lastResult.InfluencedCount.ToString())</dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-card mb-3">
+            <div class="chart-card-header">
+                <h3 class="chart-title">Mean opinion over time</h3>
+                <span class="badge-pill">Snapshots</span>
+            </div>
+            <div class="radzen-chart-shell">
+                <RadzenChart Style="height: 220px;">
+                    <RadzenLineSeries Data="@_timeSeriesData"
+                                     CategoryProperty="StepLabel"
+                                     ValueProperty="Mean"
+                                     Title="Mean opinion" />
+                </RadzenChart>
+            </div>
+        </div>
+
+        @* Run history *@
+        @if (_selectedConfigId > 0 && _runHistory.Count > 0)
+        {
+            <div class="chart-card">
+                <h3 class="chart-title mb-3">Run history</h3>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover small mb-0">
+                        <thead>
+                            <tr>
+                                <th>Started</th>
+                                <th>Finished</th>
+                                <th>Status</th>
+                                <th>Log file</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in _runHistory)
+                            {
+                                <tr>
+                                    <td>@entry.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td>@(entry.FinishedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "--")</td>
+                                    <td>
+                                        <span class="badge @StatusBadgeClass(entry.Status)">@entry.Status</span>
+                                    </td>
+                                    <td class="text-truncate" style="max-width:200px" title="@entry.LogFilePath">
+                                        @System.IO.Path.GetFileName(entry.LogFilePath)
+                                    </td>
+                                    <td>
+                                        @if (entry.Status == "completed")
+                                        {
+                                            <RadzenButton Text="Load"
+                                                          ButtonStyle="ButtonStyle.Info"
+                                                          Variant="Variant.Text"
+                                                          Size="ButtonSize.ExtraSmall"
+                                                          Click="@(async () => await LoadFromHistory(entry))" />
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+    </div>
+</div>
+
+@code {
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private static readonly IReadOnlyList<FilterOption> AgentTypeFilters = [
+        new("all",        "All agents"),
+        new("influencer", "Influencers only"),
+        new("normal",     "Normal only")
+    ];
+
+    // ── State ────────────────────────────────────────────────
+    private List<ExperimentConfiguration> _configurations = [];
+    private List<ConfigOption> _configOptions = [];
+    private int _selectedConfigId;
+    private ExperimentConfiguration _editConfig = new();
+    private string _selectedModelName = "";
+
+    private bool _isRunning;
+    private int _progressPercent;
+    private int _clusterCount;
+    private double _meanOpinion;
+    private string _status = "Ready";
+    private string? _errorMessage;
+    private CancellationTokenSource? _cts;
+
+    private int _distributionBins = 10;
+    private bool _showDotPlot;
+    private bool _isStepMode;
+    private bool _stepModeActive;
+    private List<RecordedState> _replaySnapshots = [];
+    private int _replayIndex;
+    private bool _replayActive;
+    private List<double> _liveOpinions = [];
+
+    // ── Agent watcher (step mode) ─────────────────────────────
+    private int?   _watchedAgentId;
+    private string _agentTypeFilter = "all";
+    private bool   _meetingPreviewed;    // true between PrepareStep and CommitMeeting
+
+    // Explicit bar data — updated at defined moments, not recomputed on every render
+    private record BarSlice(double Pct, string Color);
+    private List<BarSlice> _barData = [];
+
+    private List<TimeSeriesPoint> _timeSeriesData = [];
+    private RunResult? _lastResult;
+    private List<RunLogEntry> _runHistory = [];
+
+    // ── Lifecycle ────────────────────────────────────────────
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshConfigurations();
+        if (Orchestrator.ModelNames.Count > 0)
+            _selectedModelName = Orchestrator.ModelNames[0];
+    }
+
+    // ── Configuration management ─────────────────────────────
+    private async Task RefreshConfigurations()
+    {
+        _configurations = (await ConfigRepo.GetAllAsync()).ToList();
+        _configOptions = _configurations
+            .Select(c => new ConfigOption(c.Id, c.Name))
+            .ToList();
+    }
+
+    private async Task OnConfigSelected(int? id)
+    {
+        _selectedConfigId = id ?? 0;
+        if (id == 0)
+        {
+            _editConfig = new ExperimentConfiguration();
+        }
+        else
+        {
+            var found = _configurations.FirstOrDefault(c => c.Id == id);
+            if (found is not null)
+                _editConfig = CloneConfig(found);
+        }
+        await LoadRunHistory();
+    }
+
+    private void NewConfig()
+    {
+        _selectedConfigId = 0;
+        _editConfig = new ExperimentConfiguration();
+        _runHistory = [];
+    }
+
+    private async Task SaveConfig()
+    {
+        int id = await ConfigRepo.SaveAsync(_editConfig);
+        await RefreshConfigurations();
+        _selectedConfigId = id;
+        _configOptions = _configurations.Select(c => new ConfigOption(c.Id, c.Name)).ToList();
+    }
+
+    private async Task DeleteConfig()
+    {
+        if (_selectedConfigId == 0) return;
+        try
+        {
+            await RunLogRepo.DeleteByConfigAsync(_selectedConfigId);
+            await ConfigRepo.DeleteAsync(_selectedConfigId);
+            _selectedConfigId = 0;
+            _editConfig = new ExperimentConfiguration();
+            _runHistory = [];
+            await RefreshConfigurations();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Delete failed: {ex.Message}";
+        }
+    }
+
+    // ── Run management ───────────────────────────────────────
+    private async Task SaveAndRun()
+    {
+        if (_isRunning || _stepModeActive) return;
+
+        // Auto-save if modified
+        await SaveConfig();
+
+        if (_isStepMode)
+        {
+            Orchestrator.ConfigureForStepMode(_editConfig, _selectedModelName);
+            _stepModeActive = true;
+            _meetingPreviewed = false;
+            _status = "Step mode";
+            _liveOpinions = [];
+            _replaySnapshots = [];
+            _replayIndex = 0;
+            _replayActive = false;
+            _lastResult = null;
+            _timeSeriesData = [];
+            _clusterCount = 0;
+            _meanOpinion = 0;
+            _errorMessage = null;
+            _barData = [];
+            return;
+        }
+
+        _isRunning = true;
+        _progressPercent = 0;
+        _status = "Running";
+        _errorMessage = null;
+        _timeSeriesData = [];
+        _liveOpinions = [];   // cleared so previous-run data stays visible until first live update
+        _replayActive = false;
+        _cts = new CancellationTokenSource();
+
+        try
+        {
+            var progress = new Progress<SimulationProgress>(p =>
+            {
+                _ = InvokeAsync(() =>
+                {
+                    _progressPercent = (int)(100.0 * p.Step / p.TotalSteps);
+                    _clusterCount = p.ClusterCount;
+                    _meanOpinion = p.MeanOpinion;
+                    // Create a new list so Radzen's chart detects the reference change and re-renders
+                    _timeSeriesData = [.._timeSeriesData, new(p.Step.ToString(), p.MeanOpinion)];
+                    if (p.Opinions is not null)
+                    {
+                        _liveOpinions = [.. p.Opinions];
+                        if (!_showDotPlot) BuildBarData(_liveOpinions);
+                    }
+                    StateHasChanged();
+                });
+            });
+
+            _lastResult = await Orchestrator.RunAsync(_editConfig, _selectedModelName, progress, _cts.Token);
+
+            _status = "Completed";
+            _progressPercent = 100;
+            _clusterCount = _lastResult.ClusterCount;
+            _meanOpinion = _lastResult.FinalMeanOpinion;
+            _liveOpinions = [];
+            _replaySnapshots = _lastResult.Snapshots.ToList();
+            _replayIndex = 0;
+            _replayActive = false;
+            // Replace list so Radzen chart sees a new reference and re-renders
+            _timeSeriesData = _lastResult.OpinionTimeSeries
+                .Select(tp => new TimeSeriesPoint(tp.Step.ToString(), tp.MeanOpinion))
+                .ToList();
+            BuildBarData(_lastResult.FinalOpinions);
+            StateHasChanged();   // show bars + chart immediately while history loads
+            await LoadRunHistory();
+        }
+        catch (OperationCanceledException)
+        {
+            _status = "Stopped";
+        }
+        catch (Exception ex)
+        {
+            _status = "Error";
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _isRunning = false;
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    private void StopSimulation() => _cts?.Cancel();
+
+    private async Task PrepareStep()
+    {
+        if (Orchestrator.SteppableModel is null) return;
+        await Orchestrator.SteppableModel.PrepareStepAsync(_watchedAgentId);
+        _meetingPreviewed = true;
+        StateHasChanged();
+    }
+
+    private async Task CommitMeeting()
+    {
+        if (Orchestrator.SteppableModel is null) return;
+        await Orchestrator.SteppableModel.CommitMeetingAsync();
+        _meetingPreviewed = false;
+
+        var states = Orchestrator.SteppableModel.CurrentAgentStates;
+        if (states.Count > 0)
+        {
+            _meanOpinion = states.Average(s => s.Opinion);
+            if (!_showDotPlot) BuildBarData(states.Select(s => s.Opinion));
+        }
+
+        if (Orchestrator.SteppableModel.IsComplete)
+            _status = "Step mode (complete)";
+
+        StateHasChanged();
+    }
+
+    private void ResetStepMode()
+    {
+        _stepModeActive = false;
+        _isStepMode = false;
+        _meetingPreviewed = false;
+        _watchedAgentId = null;
+        _agentTypeFilter = "all";
+        _status = "Ready";
+        _meanOpinion = 0;
+        _clusterCount = 0;
+        UpdateBarData();   // restore final-result bars if available
+    }
+
+    private async Task LoadRunHistory()
+    {
+        if (_selectedConfigId > 0)
+            _runHistory = (await RunLogRepo.GetByConfigAsync(_selectedConfigId)).ToList();
+        else
+            _runHistory = [];
+    }
+
+    private async Task LoadFromHistory(RunLogEntry entry)
+    {
+        try
+        {
+            var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
+            if (json is null) return;
+            var result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions);
+            if (result is null) return;
+
+            _lastResult = result;
+            _status = "Loaded (from DB)";
+            _clusterCount = result.ClusterCount;
+            _meanOpinion = result.FinalMeanOpinion;
+            _progressPercent = 100;
+            _liveOpinions = [];
+
+            _timeSeriesData = result.OpinionTimeSeries
+                .Select(tp => new TimeSeriesPoint(tp.Step.ToString(), tp.MeanOpinion))
+                .ToList();
+
+            _replaySnapshots = result.Snapshots.ToList();
+            _replayIndex = 0;
+            _replayActive = false;
+            BuildBarData(result.FinalOpinions);
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Load failed: {ex.Message}";
+        }
+    }
+
+    // ── Helpers ──────────────────────────────────────────────
+    private IEnumerable<double> GetDisplayOpinions()
+    {
+        // 1. Step mode — show live step state
+        if (_stepModeActive && Orchestrator.SteppableModel is not null)
+            return Orchestrator.SteppableModel.CurrentAgentStates.Select(s => s.Opinion);
+        // 2. Running — live snapshot updates (keeps previous result visible until first update arrives)
+        if (_isRunning && _liveOpinions.Count > 0)
+            return _liveOpinions;
+        // 3. Replay explicitly active — show snapshot at current index
+        if (_replayActive && _replaySnapshots.Count > 0)
+            return _replaySnapshots[_replayIndex].AgentStates.Select(s => s.Opinion);
+        // 4. Completed result (default post-run view)
+        if (_lastResult is not null)
+            return _lastResult.FinalOpinions;
+        return [];
+    }
+
+    // ── Distribution helpers ─────────────────────────────────
+
+    /// Builds _barData from an explicit opinions sequence.
+    /// Call this whenever the source data changes (run complete, live update, replay nav, etc.)
+    private void BuildBarData(IEnumerable<double> opinions)
+    {
+        var ops = opinions.ToList();
+        if (ops.Count == 0) { _barData = []; return; }
+        int bins = _distributionBins;
+        var counts = new int[bins];
+        foreach (var op in ops)
+            counts[Math.Min((int)(op * bins), bins - 1)]++;
+        int max = counts.Max();
+        if (max == 0) { _barData = []; return; }
+        _barData = counts
+            .Select((c, i) => new BarSlice((double)c / max * 100, OpinionToColor((i + 0.5) / bins)))
+            .ToList();
+    }
+
+    /// Recomputes _barData from whatever GetDisplayOpinions() currently returns.
+    private void UpdateBarData() => BuildBarData(GetDisplayOpinions());
+
+    private void TogglePlotMode() { _showDotPlot = !_showDotPlot; if (!_showDotPlot) UpdateBarData(); }
+
+    private void ReplayEnter() { _replayActive = true;  BuildBarData(GetReplayOpinions()); }
+    private void ReplayExit()  { _replayActive = false; UpdateBarData(); }
+    private void ReplayPrev()  { if (_replayIndex > 0) { _replayIndex--; BuildBarData(GetReplayOpinions()); } }
+    private void ReplayNext()  { if (_replayIndex < _replaySnapshots.Count - 1) { _replayIndex++; BuildBarData(GetReplayOpinions()); } }
+
+    private IEnumerable<double> GetReplayOpinions() =>
+        _replaySnapshots.Count > 0
+            ? _replaySnapshots[_replayIndex].AgentStates.Select(s => s.Opinion)
+            : [];
+
+    private MarkupString BuildDotPlotSvg()
+    {
+        var ci = CultureInfo.InvariantCulture;
+
+        // Dot dimensions (CSS pixels — always perfect circles via border-radius:50%)
+        const int    dotR       = 4;   // normal agent
+        const int    meetR      = 6;   // non-watched meeting participant (step mode)
+        const int    watchR     = 8;   // watched agent
+        const int    dotD       = dotR  * 2;
+        const int    meetD      = meetR * 2;
+        const int    watchD     = watchR * 2;
+        const int    stackPitch = dotD + 2;
+        const int    axisAreaH  = 25;
+        const int    totalH     = 190;
+        const double marginPct  = 2.5;
+
+        // ── Meeting line: which two agents are meeting right now ──
+        // Use PreviewedEncounter before Apply, LastEncounter after.
+        Encounter? meetEnc = null;
+        if (_stepModeActive)
+            meetEnc = _meetingPreviewed
+                ? Orchestrator.SteppableModel?.PreviewedEncounter
+                : Orchestrator.SteppableModel?.LastEncounter;
+        int? meetAId = meetEnc?.AgentAId;
+        int? meetBId = meetEnc?.AgentBId;
+        // Will hold (xPct 0-100, dot-centre Y from top in px) for each participant
+        (double X, int Y)? meetPosA = null, meetPosB = null;
+
+        // ── Axis range (zoom to data in step mode) ───────────────
+        IReadOnlyList<AgentState>? states = _stepModeActive
+            ? Orchestrator.SteppableModel?.CurrentAgentStates
+            : null;
+
+        double axisMin = 0.0, axisMax = 1.0;
+        bool zoomed = false;
+        if (_stepModeActive && states is { Count: > 0 })
+        {
+            double dataMin = states.Min(s => s.Opinion);
+            double dataMax = states.Max(s => s.Opinion);
+            double range   = dataMax - dataMin;
+            double pad     = Math.Max(range * 0.10, 0.02);
+            axisMin = Math.Max(0.0, dataMin - pad);
+            axisMax = Math.Min(1.0, dataMax + pad);
+            if (axisMax - axisMin < 0.001) { axisMin = Math.Max(0.0, axisMin - 0.05); axisMax = Math.Min(1.0, axisMax + 0.05); }
+            zoomed = axisMin > 0.001 || axisMax < 0.999;
+        }
+        double axisRange = axisMax - axisMin;
+        double axisMid   = (axisMin + axisMax) / 2.0;
+
+        // Numeric left% (0-100) for SVG coordinate mapping + CSS string for divs
+        double ToLeftPctNum(double op) => marginPct + (op - axisMin) / axisRange * (100.0 - 2.0 * marginPct);
+        string ToLeftPct(double op)    => ToLeftPctNum(op).ToString("F2", ci) + "%";
+
+        int slots = _distributionBins;
+        int ToSlot(double op)   => Math.Min((int)((op - axisMin) / axisRange * slots), slots - 1);
+        int DotBottom(int i, int d) => Math.Min(axisAreaH + i * stackPitch, totalH - d);
+
+        // Captures the render-time centre of a meeting participant
+        void TryRecordMeet(int id, double op, int bPx, int r)
+        {
+            double xPct = ToLeftPctNum(op);
+            int    cy   = totalH - bPx - r;   // centre Y from top (px)
+            if (id == meetAId) meetPosA = (xPct, cy);
+            if (id == meetBId) meetPosB = (xPct, cy);
+        }
+
+        var sb = new System.Text.StringBuilder(2048);
+
+        // ── Container ────────────────────────────────────────────
+        sb.Append($"<div style=\"position:relative;width:100%;height:{totalH}px;overflow:hidden;\">");
+
+        // Axis line + mid tick
+        sb.Append($"<div style=\"position:absolute;left:0;right:0;bottom:{axisAreaH}px;height:1px;background:#aaa;\"></div>");
+        sb.Append($"<div style=\"position:absolute;left:50%;bottom:{axisAreaH - 4}px;width:1px;height:4px;background:#ccc;\"></div>");
+
+        // Axis labels
+        sb.Append($"<div style=\"position:absolute;left:0;bottom:3px;font-size:9px;color:#888;line-height:1;\">{axisMin.ToString("F3", ci)}</div>");
+        sb.Append($"<div style=\"position:absolute;left:50%;bottom:3px;font-size:9px;color:#aaa;line-height:1;transform:translateX(-50%);\">{axisMid.ToString("F3", ci)}</div>");
+        sb.Append($"<div style=\"position:absolute;right:0;bottom:3px;font-size:9px;color:#888;line-height:1;\">{axisMax.ToString("F3", ci)}</div>");
+        if (zoomed)
+            sb.Append("<div style=\"position:absolute;right:0;top:2px;font-size:8px;color:#aaa;line-height:1;\">zoomed</div>");
+
+        // ── Dots ─────────────────────────────────────────────────
+        var slotCount = new Dictionary<int, int>();
+
+        if (states is not null)
+        {
+            // Pass 1: all non-watched agents
+            AgentState? watchedState = null;
+            foreach (var s in states)
+            {
+                if (_watchedAgentId.HasValue && s.AgentId == _watchedAgentId.Value)
+                { watchedState = s; continue; }
+
+                bool isMeet = meetEnc is not null &&
+                              (s.AgentId == meetAId || s.AgentId == meetBId);
+                int r   = isMeet ? meetR : dotR;
+                int d   = isMeet ? meetD : dotD;
+
+                int slot = ToSlot(s.Opinion);
+                slotCount.TryGetValue(slot, out int idx);
+                slotCount[slot] = idx + 1;
+                int bPx = DotBottom(idx, d);
+                TryRecordMeet(s.AgentId, s.Opinion, bPx, r);
+                sb.Append($"<div style=\"position:absolute;left:{ToLeftPct(s.Opinion)};bottom:{bPx}px;width:{d}px;height:{d}px;border-radius:50%;background:{OpinionToColor(s.Opinion)};transform:translateX(-50%);opacity:{(isMeet ? "1" : "0.85")};\"></div>");
+            }
+
+            // Pass 2: watched agent (larger dot, ring, label — renders on top)
+            if (watchedState is not null)
+            {
+                int slot = ToSlot(watchedState.Opinion);
+                int idx  = slotCount.GetValueOrDefault(slot);
+                int bPx  = DotBottom(idx, watchD);
+                string lp = ToLeftPct(watchedState.Opinion);
+                TryRecordMeet(watchedState.AgentId, watchedState.Opinion, bPx, watchR);
+                sb.Append($"<div style=\"position:absolute;left:{lp};bottom:{bPx}px;width:{watchD}px;height:{watchD}px;border-radius:50%;background:{OpinionToColor(watchedState.Opinion)};border:2px solid white;box-shadow:0 0 0 1.5px #555;transform:translateX(-50%);\"></div>");
+                sb.Append($"<div style=\"position:absolute;left:{lp};bottom:{bPx + watchD + 2}px;font-size:9px;color:#333;line-height:1;transform:translateX(-50%);white-space:nowrap;\">#{watchedState.AgentId}</div>");
+            }
+        }
+        else
+        {
+            foreach (var op in GetDisplayOpinions())
+            {
+                int slot = ToSlot(op);
+                slotCount.TryGetValue(slot, out int idx);
+                slotCount[slot] = idx + 1;
+                int bPx = DotBottom(idx, dotD);
+                sb.Append($"<div style=\"position:absolute;left:{ToLeftPct(op)};bottom:{bPx}px;width:{dotD}px;height:{dotD}px;border-radius:50%;background:{OpinionToColor(op)};transform:translateX(-50%);opacity:0.85;\"></div>");
+            }
+        }
+
+        // ── Meeting-line SVG overlay ──────────────────────────────
+        // Drawn after all dots so it appears on top.
+        // viewBox x-axis maps [0,1000] to container width; y-axis is actual pixels (0-totalH).
+        // vector-effect="non-scaling-stroke" keeps stroke width in device pixels despite the stretch.
+        if (meetPosA is { } pa && meetPosB is { } pb)
+        {
+            double x1 = pa.X * 10.0;   // xPct (0-100) → viewBox units (0-1000)
+            double x2 = pb.X * 10.0;
+            string lineColor = meetEnc!.Interacted ? "#4caf50" : "#aaa";
+            sb.Append($"<svg viewBox=\"0 0 1000 {totalH}\" preserveAspectRatio=\"none\" style=\"position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;\" xmlns=\"http://www.w3.org/2000/svg\">");
+            sb.Append($"<line x1=\"{x1.ToString("F1",ci)}\" y1=\"{pa.Y}\" x2=\"{x2.ToString("F1",ci)}\" y2=\"{pb.Y}\" stroke=\"{lineColor}\" stroke-width=\"1.5\" stroke-dasharray=\"5,3\" opacity=\"0.75\" vector-effect=\"non-scaling-stroke\"/>");
+            sb.Append("</svg>");
+        }
+
+        sb.Append("</div>");
+        return new MarkupString(sb.ToString());
+    }
+
+    // ── Watch-agent helpers ───────────────────────────────────
+
+    private List<AgentSelectOption> GetFilteredAgentOptions()
+    {
+        if (Orchestrator.SteppableModel is null) return [];
+        return Orchestrator.SteppableModel.CurrentAgentStates
+            .Where(s => _agentTypeFilter switch
+            {
+                "influencer" => s.IsInfluencer,
+                "normal"     => !s.IsInfluencer,
+                _            => true
+            })
+            .OrderBy(s => s.AgentId)
+            .Select(s => new AgentSelectOption(
+                s.AgentId,
+                $"{(s.IsInfluencer ? "Influencer" : "Agent")} #{s.AgentId} — {s.Opinion.ToString("F4", CultureInfo.InvariantCulture)}"))
+            .ToList();
+    }
+
+    private AgentState? GetWatchedAgentState() =>
+        _watchedAgentId.HasValue && Orchestrator.SteppableModel is not null
+            ? Orchestrator.SteppableModel.CurrentAgentStates
+                  .FirstOrDefault(s => s.AgentId == _watchedAgentId.Value)
+            : null;
+
+    private MarkupString BuildMeetingMovementSvg(Encounter enc, bool isPreview = false)
+    {
+        const int W = 500, padL = 55, padR = 15, plotW = W - padL - padR;
+        var ci = CultureInfo.InvariantCulture;
+
+        bool aWatched = _watchedAgentId == enc.AgentAId;
+        bool bWatched = _watchedAgentId == enc.AgentBId;
+        int  rA = aWatched ? 8 : 5, rB = bWatched ? 8 : 5;
+        string swA = aWatched ? " stroke=\"white\" stroke-width=\"2\"" : "";
+        string swB = bWatched ? " stroke=\"white\" stroke-width=\"2\"" : "";
+
+        // Dynamic x-axis: zoom to the opinions actually in this encounter + 0.1 margin
+        double[] allOps = isPreview
+            ? new[] { enc.OpinionABefore, enc.OpinionBBefore }
+            : new[] { enc.OpinionABefore, enc.OpinionBBefore, enc.OpinionAAfter, enc.OpinionBAfter };
+        double viewMin = Math.Max(0.0, allOps.Min() - 0.1);
+        double viewMax = Math.Min(1.0, allOps.Max() + 0.1);
+        // Guarantee a minimum visible span so dots never collapse onto the same pixel
+        if (viewMax - viewMin < 0.05)
+        {
+            double mid = (viewMin + viewMax) / 2.0;
+            viewMin = Math.Max(0.0, mid - 0.025);
+            viewMax = Math.Min(1.0, mid + 0.025);
+        }
+        double viewRange = viewMax - viewMin;
+        double ToX(double op) => padL + (op - viewMin) / viewRange * plotW;
+
+        double xAb = ToX(enc.OpinionABefore);
+        double xBb = ToX(enc.OpinionBBefore);
+
+        var sb = new System.Text.StringBuilder(512);
+
+        if (isPreview)
+        {
+            // ── Before phase: single row showing both agents at current positions ──
+            const int H = 70, yAxis = 35;
+            sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {W} {H}\" width=\"100%\" height=\"{H}\" style=\"display:block;margin-top:6px\">");
+            sb.Append($"<line x1=\"{padL}\" y1=\"{yAxis}\" x2=\"{W - padR}\" y2=\"{yAxis}\" stroke=\"#ccc\" stroke-width=\"1\"/>");
+            sb.Append($"<text x=\"{padL}\"         y=\"{H - 2}\" font-size=\"9\" fill=\"#999\">{viewMin.ToString("F2",ci)}</text>");
+            sb.Append($"<text x=\"{W - padR - 18}\" y=\"{H - 2}\" font-size=\"9\" fill=\"#999\">{viewMax.ToString("F2",ci)}</text>");
+
+            // Agent dots + ID label above + opinion value below
+            sb.Append($"<circle cx=\"{xAb.ToString("F1",ci)}\" cy=\"{yAxis}\" r=\"{rA}\" fill=\"{OpinionToColor(enc.OpinionABefore)}\"{swA}/>");
+            sb.Append($"<circle cx=\"{xBb.ToString("F1",ci)}\" cy=\"{yAxis}\" r=\"{rB}\" fill=\"{OpinionToColor(enc.OpinionBBefore)}\"{swB}/>");
+            sb.Append($"<text x=\"{xAb.ToString("F0",ci)}\" y=\"{yAxis - rA - 4}\" font-size=\"9\" fill=\"#555\" text-anchor=\"middle\">#{enc.AgentAId}</text>");
+            sb.Append($"<text x=\"{xBb.ToString("F0",ci)}\" y=\"{yAxis - rB - 4}\" font-size=\"9\" fill=\"#555\" text-anchor=\"middle\">#{enc.AgentBId}</text>");
+            sb.Append($"<text x=\"{xAb.ToString("F0",ci)}\" y=\"{yAxis + rA + 12}\" font-size=\"9\" fill=\"#555\" text-anchor=\"middle\">{enc.OpinionABefore.ToString("F4",ci)}</text>");
+            sb.Append($"<text x=\"{xBb.ToString("F0",ci)}\" y=\"{yAxis + rB + 12}\" font-size=\"9\" fill=\"#555\" text-anchor=\"middle\">{enc.OpinionBBefore.ToString("F4",ci)}</text>");
+
+            // If within range, draw a bracket between the two dots to signal they will interact
+            if (enc.Interacted)
+            {
+                double x1 = Math.Min(xAb, xBb), x2 = Math.Max(xAb, xBb);
+                sb.Append($"<line x1=\"{x1.ToString("F1",ci)}\" y1=\"{yAxis}\" x2=\"{x2.ToString("F1",ci)}\" y2=\"{yAxis}\" stroke=\"#4caf50\" stroke-width=\"2\" opacity=\"0.5\"/>");
+            }
+
+            sb.Append("</svg>");
+        }
+        else
+        {
+            // ── After phase: two rows showing before and after with movement lines ──
+            const int H = 110, yBefore = 28, yAfter = 72;
+            double xAa = ToX(enc.OpinionAAfter);
+            double xBa = ToX(enc.OpinionBAfter);
+
+            sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {W} {H}\" width=\"100%\" height=\"{H}\" style=\"display:block;margin-top:6px\">");
+            sb.Append($"<line x1=\"{padL}\" y1=\"{yBefore}\" x2=\"{W-padR}\" y2=\"{yBefore}\" stroke=\"#ddd\" stroke-width=\"1\" stroke-dasharray=\"4,2\"/>");
+            sb.Append($"<line x1=\"{padL}\" y1=\"{yAfter}\"  x2=\"{W-padR}\" y2=\"{yAfter}\"  stroke=\"#ccc\" stroke-width=\"1\"/>");
+            sb.Append($"<text x=\"4\" y=\"{yBefore+4}\" font-size=\"10\" fill=\"#aaa\">Before</text>");
+            sb.Append($"<text x=\"4\" y=\"{yAfter +4}\" font-size=\"10\" fill=\"#666\">After</text>");
+            sb.Append($"<text x=\"{padL}\"         y=\"{H-2}\" font-size=\"9\" fill=\"#999\">{viewMin.ToString("F2",ci)}</text>");
+            sb.Append($"<text x=\"{W-padR-18}\"    y=\"{H-2}\" font-size=\"9\" fill=\"#999\">{viewMax.ToString("F2",ci)}</text>");
+
+            // Movement lines
+            sb.Append($"<line x1=\"{xAb.ToString("F1",ci)}\" y1=\"{yBefore}\" x2=\"{xAa.ToString("F1",ci)}\" y2=\"{yAfter}\" stroke=\"{OpinionToColor((enc.OpinionABefore+enc.OpinionAAfter)/2)}\" stroke-width=\"1.5\" opacity=\"0.4\"/>");
+            sb.Append($"<line x1=\"{xBb.ToString("F1",ci)}\" y1=\"{yBefore}\" x2=\"{xBa.ToString("F1",ci)}\" y2=\"{yAfter}\" stroke=\"{OpinionToColor((enc.OpinionBBefore+enc.OpinionBAfter)/2)}\" stroke-width=\"1.5\" opacity=\"0.4\"/>");
+
+            // Before dots (faded) + ID labels above
+            sb.Append($"<circle cx=\"{xAb.ToString("F1",ci)}\" cy=\"{yBefore}\" r=\"{rA}\" fill=\"{OpinionToColor(enc.OpinionABefore)}\" opacity=\"0.4\"{swA}/>");
+            sb.Append($"<circle cx=\"{xBb.ToString("F1",ci)}\" cy=\"{yBefore}\" r=\"{rB}\" fill=\"{OpinionToColor(enc.OpinionBBefore)}\" opacity=\"0.4\"{swB}/>");
+            sb.Append($"<text x=\"{xAb.ToString("F0",ci)}\" y=\"{yBefore-rA-3}\" font-size=\"9\" fill=\"#777\" text-anchor=\"middle\">#{enc.AgentAId}</text>");
+            sb.Append($"<text x=\"{xBb.ToString("F0",ci)}\" y=\"{yBefore-rB-3}\" font-size=\"9\" fill=\"#777\" text-anchor=\"middle\">#{enc.AgentBId}</text>");
+
+            // After dots (solid) + opinion values below
+            sb.Append($"<circle cx=\"{xAa.ToString("F1",ci)}\" cy=\"{yAfter}\" r=\"{rA}\" fill=\"{OpinionToColor(enc.OpinionAAfter)}\"{swA}/>");
+            sb.Append($"<circle cx=\"{xBa.ToString("F1",ci)}\" cy=\"{yAfter}\" r=\"{rB}\" fill=\"{OpinionToColor(enc.OpinionBAfter)}\"{swB}/>");
+            sb.Append($"<text x=\"{xAa.ToString("F0",ci)}\" y=\"{yAfter+rA+11}\" font-size=\"9\" fill=\"#555\" text-anchor=\"middle\">{enc.OpinionAAfter.ToString("F4",ci)}</text>");
+            sb.Append($"<text x=\"{xBa.ToString("F0",ci)}\" y=\"{yAfter+rB+11}\" font-size=\"9\" fill=\"#555\" text-anchor=\"middle\">{enc.OpinionBAfter.ToString("F4",ci)}</text>");
+
+            sb.Append("</svg>");
+        }
+
+        return new MarkupString(sb.ToString());
+    }
+
+    private static string OpinionToColor(double op)
+    {
+        op = Math.Clamp(op, 0, 1);
+        int r, g, b;
+        if (op <= 0.5)
+        {
+            double t = op * 2;
+            r = (int)(255 * (1 - t)); g = (int)(255 * t); b = 0;
+        }
+        else
+        {
+            double t = (op - 0.5) * 2;
+            r = 0; g = (int)(255 * (1 - t)); b = (int)(255 * t);
+        }
+        return $"rgb({r},{g},{b})";
+    }
+
+    private string GetRunButtonText()
+    {
+        if (_isRunning) return "Running…";
+        if (_isStepMode) return "Configure";
+        return "Run";
+    }
+
+    private static ExperimentConfiguration CloneConfig(ExperimentConfiguration src) => new()
+    {
+        Id = src.Id,
+        Name = src.Name,
+        Description = src.Description,
+        CreatedAt = src.CreatedAt,
+        PopulationSize = src.PopulationSize,
+        Steps = src.Steps,
+        Seed = src.Seed,
+        ConfidenceThreshold = src.ConfidenceThreshold,
+        ConvergenceRate = src.ConvergenceRate,
+        InfluencerCount = src.InfluencerCount,
+        InfluencerTarget = src.InfluencerTarget,
+        InfluencerThreshold = src.InfluencerThreshold,
+        InfluencerStrength   = src.InfluencerStrength,
+        InfluencerResistance = src.InfluencerResistance,
+        ClusterTolerance = src.ClusterTolerance,
+        SnapshotInterval = src.SnapshotInterval,
+        RecordSnapshots = src.RecordSnapshots,
+        RecordEncounterHistory = src.RecordEncounterHistory
+    };
+
+    private static string StatusBadgeClass(string status) => status switch
+    {
+        "completed" => "text-bg-success",
+        "failed"    => "text-bg-danger",
+        "running"   => "text-bg-warning",
+        _           => "text-bg-secondary"
+    };
+
+    // ── Local record types ───────────────────────────────────
+    private sealed record ConfigOption(int Value, string Label);
+    private sealed record TimeSeriesPoint(string StepLabel, double Mean);
+    private sealed record AgentSelectOption(int AgentId, string Label);
+    private sealed record FilterOption(string Value, string Label);
+}

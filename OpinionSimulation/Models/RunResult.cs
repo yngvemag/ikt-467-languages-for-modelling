@@ -7,8 +7,9 @@ public sealed record RunResult(
     IReadOnlyList<OpinionCluster> Clusters,
     int InfluencedCount,
     IReadOnlyList<double> FinalOpinions,
-    IReadOnlyList<(int Step, double MeanOpinion)> OpinionTimeSeries,
-    TimeSpan Duration
-);
+    IReadOnlyList<TimePoint> OpinionTimeSeries,
+    TimeSpan Duration,
+    IReadOnlyList<RecordedState> Snapshots);
 
 public sealed record OpinionCluster(double Center, int Size);
+public sealed record TimePoint(int Step, double MeanOpinion);

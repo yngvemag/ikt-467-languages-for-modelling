@@ -9,6 +9,7 @@
 
 # Build results
 [Dd]ebug/
+[Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
@@ -57,3 +58,5 @@ TestResult.xml
 nunit-*.xml
 
 logs/
+
+*.db

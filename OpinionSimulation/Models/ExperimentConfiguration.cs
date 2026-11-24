@@ -41,8 +41,11 @@ public sealed class ExperimentConfiguration
     [Range(0.0, 1.0)]
     public double InfluencerStrength { get; set; } = 0.80;
 
-    [Range(0.0, 1.0)]
-    public double InfluencerSusceptibility { get; set; } = 0.10;
+    /// <summary>
+    /// How much the influencer shifts toward the interacting agent per encounter (0 = fixed target).
+    /// </summary>
+    [Range(0.0, 0.5)]
+    public double InfluencerResistance { get; set; } = 0.0;
 
     [Range(0.0, 1.0)]
     public double ClusterTolerance { get; set; } = 0.01;
