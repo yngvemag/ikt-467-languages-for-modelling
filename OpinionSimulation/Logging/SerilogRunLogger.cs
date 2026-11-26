@@ -39,12 +39,12 @@ public sealed class SerilogRunLogger : IRunLogger
 
     public void LogEncounter(Encounter encounter)
     {
-        if (!encounter.Interacted) return;
         _logger.Debug(
-            "Step {Step}: agents {A} ({OA:F4}→{NA:F4}) and {B} ({OB:F4}→{NB:F4}) interacted",
+            "Step {Step}: agents {A} ({OA:F4}→{NA:F4}) and {B} ({OB:F4}→{NB:F4}) interacted={Interacted}",
             encounter.Step,
             encounter.AgentAId, encounter.OpinionABefore, encounter.OpinionAAfter,
-            encounter.AgentBId, encounter.OpinionBBefore, encounter.OpinionBAfter);
+            encounter.AgentBId, encounter.OpinionBBefore, encounter.OpinionBAfter,
+            encounter.Interacted);
     }
 
     public void LogRunEnd(RunResult result)

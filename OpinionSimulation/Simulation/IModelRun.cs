@@ -35,6 +35,13 @@ public interface ISteppable
 
     void InitStep();
     Task StepOnceAsync();     // convenience: PrepareStepAsync + CommitMeetingAsync
+
+    bool CanStepBack { get; }
+    Task StepBackAsync();
+
+    /// <summary>Jump directly to a specific step, re-applying all encounters from initial state.
+    /// Clears step history. targetStep is clamped to [0, TotalSteps].</summary>
+    Task SeekToStepAsync(int targetStep);
 }
 
 public record SimulationProgress(

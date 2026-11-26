@@ -5,6 +5,8 @@
 @inject IConfigurationRepository ConfigRepo
 @inject IRunLogRepository RunLogRepo
 @inject SimulationOrchestrator Orchestrator
+@inject ILogger<Home> Logger
+@inject IJSRuntime JS
 
 <PageTitle>Opinion simulation</PageTitle>
 
@@ -14,18 +16,21 @@
     <aside class="col-12 col-xl-4 pe-xl-4 pb-4 pb-xl-0">
         <div class="config-card">
 
-            <div class="config-card-header">
-                <div>
-                    <p class="eyebrow mb-1">Configuration</p>
-                    <h1 class="h3 fw-semibold mb-1">Set up an experiment</h1>
-                    <p class="text-body-secondary small mb-0">Define the population and interaction rules.</p>
+            @if (_isHistoryView && _loadedRunEntry is not null)
+            {
+                <div class="history-banner">
+                    <span class="fw-semibold">History view</span>
+                    <span class="text-body-secondary">— @_loadedRunEntry.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</span>
+                    <button class="btn btn-link btn-sm p-0 ms-auto" @onclick="ExitHistoryView">Exit</button>
                 </div>
-                <span class="icon-circle" aria-hidden="true">⚙</span>
+            }
+
+            <div class="panel-heading">
+                <h2 class="panel-title">Experiment setup</h2>
             </div>
 
             @* Config selector *@
-            <div class="param-section">
-                <p class="param-section-label">Saved configurations</p>
+            <div class="config-row">
                 <div class="d-flex gap-2 align-items-center">
                     <RadzenDropDown TValue="int?"
                                     Data="_configOptions"
@@ -52,21 +57,23 @@
                 </div>
             </div>
 
-            <EditForm Model="_editConfig" OnValidSubmit="SaveAndRun">
+            <EditForm Model="_editConfig" OnValidSubmit="SaveAndRun" OnInvalidSubmit="OnFormInvalidSubmit"
+                      class="@(_isHistoryView ? "form-locked" : "")"
+                      @onsubmit:preventDefault="_isHistoryView">
                 <DataAnnotationsValidator />
 
                 @* Config name *@
                 <div class="param-section">
-                    <p class="param-section-label">Name</p>
                     <div class="param-field">
+                        <label>Name</label>
                         <RadzenTextBox @bind-Value="_editConfig.Name" class="w-100" />
                     </div>
                 </div>
 
                 @* Run setup *@
                 <div class="param-section">
-                    <p class="param-section-label">Run setup</p>
-                    <div class="param-grid">
+                    <span class="param-section-label">Run setup</span>
+                    <div class="param-grid-4">
                         <div class="param-field">
                             <label>Population</label>
                             <RadzenNumeric TValue="int" @bind-Value="_editConfig.PopulationSize"
@@ -78,30 +85,34 @@
                                           Min="1" Max="10000000" class="w-100" />
                         </div>
                         <div class="param-field">
-                            <label>Seed</label>
-                            <div class="d-flex align-items-center gap-2 mb-1">
+                            <label>Snapshot interval (steps)</label>
+                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.SnapshotInterval"
+                                          Min="1" Max="10000000" class="w-100"
+                                          Disabled="@(!_editConfig.RecordSnapshots)" />
+                        </div>
+                        <div class="param-field">
+                            <label class="d-flex align-items-center gap-2">
+                                Seed
                                 <RadzenSwitch Value="@(_editConfig.Seed.HasValue)"
                                               ValueChanged="@((bool v) => _editConfig.Seed = v ? (_editConfig.Seed ?? 42) : null)" />
-                                <span class="small text-body-secondary">@(_editConfig.Seed.HasValue ? "Fixed" : "Random")</span>
-                            </div>
+                            </label>
                             @if (_editConfig.Seed.HasValue)
                             {
                                 <RadzenNumeric TValue="int" Value="@_editConfig.Seed.Value"
                                               ValueChanged="@((int v) => _editConfig.Seed = v)"
                                               Min="0" class="w-100" />
                             }
-                        </div>
-                        <div class="param-field">
-                            <label>Snapshot interval</label>
-                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.SnapshotInterval"
-                                          Min="1" Max="10000000" class="w-100" />
+                            else
+                            {
+                                <span class="small text-body-secondary">Random</span>
+                            }
                         </div>
                     </div>
                 </div>
 
                 @* Ordinary interaction *@
                 <div class="param-section">
-                    <p class="param-section-label">Ordinary interaction</p>
+                    <span class="param-section-label">Ordinary interaction</span>
                     <div class="param-grid">
                         <div class="param-field">
                             <label>Threshold <em>d</em></label>
@@ -118,119 +129,88 @@
 
                 @* Influencer extension *@
                 <div class="param-section">
-                    <p class="param-section-label">Influencer extension</p>
-                    <div class="param-grid">
-                        <div class="param-field">
-                            <label>Count</label>
-                            <RadzenNumeric TValue="int" @bind-Value="_editConfig.InfluencerCount"
-                                          Min="0" Max="999999" class="w-100" />
+                    <details open="@(_influencerOpen ? "open" : null)" @ontoggle="OnInfluencerToggle">
+                        <summary class="influencer-summary">
+                            <span class="param-section-label mb-0">Influencer settings</span>
+                            <span class="influencer-chip">@InfluencerSummaryText()</span>
+                        </summary>
+                        <div class="param-grid-3 mt-2">
+                            <div class="param-field">
+                                <label>Count</label>
+                                <RadzenNumeric TValue="int" @bind-Value="_editConfig.InfluencerCount"
+                                              Min="0" Max="999999" class="w-100" />
+                            </div>
+                            <div class="param-field">
+                                <label>Target opinion</label>
+                                <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerTarget"
+                                              Min="0" Max="1" Step="0.01" class="w-100" />
+                            </div>
+                            <div class="param-field">
+                                <label>Threshold</label>
+                                <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerThreshold"
+                                              Min="0" Max="1" Step="0.01" class="w-100" />
+                            </div>
+                            <div class="param-field">
+                                <label>Strength</label>
+                                <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerStrength"
+                                              Min="0" Max="1" Step="0.01" class="w-100" />
+                            </div>
+                            <div class="param-field">
+                                <label>Resistance <em>mu</em></label>
+                                <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerResistance"
+                                              Min="@(0.0m)" Max="@(0.5m)" Step="0.01" class="w-100" />
+                            </div>
+                            <div class="param-field">
+                                <label>Cluster tolerance</label>
+                                <RadzenNumeric TValue="double" @bind-Value="_editConfig.ClusterTolerance"
+                                              Min="0" Max="1" Step="0.001" class="w-100" />
+                            </div>
                         </div>
-                        <div class="param-field">
-                            <label>Target opinion</label>
-                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerTarget"
-                                          Min="0" Max="1" Step="0.01" class="w-100" />
-                        </div>
-                        <div class="param-field">
-                            <label>Threshold</label>
-                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerThreshold"
-                                          Min="0" Max="1" Step="0.01" class="w-100" />
-                        </div>
-                        <div class="param-field">
-                            <label>Strength</label>
-                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerStrength"
-                                          Min="0" Max="1" Step="0.01" class="w-100" />
-                        </div>
-                        <div class="param-field">
-                            <label>Resistance <em>mu</em></label>
-                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.InfluencerResistance"
-                                          Min="@(0.0m)" Max="@(0.5m)" Step="0.01" class="w-100" />
-                        </div>
-                        <div class="param-field">
-                            <label>Cluster tolerance</label>
-                            <RadzenNumeric TValue="double" @bind-Value="_editConfig.ClusterTolerance"
-                                          Min="0" Max="1" Step="0.001" class="w-100" />
-                        </div>
-                    </div>
+                    </details>
                 </div>
 
-                @* Recording *@
+                @* Advanced: Recording + Model *@
                 <div class="param-section">
-                    <p class="param-section-label">Recording</p>
-                    <div class="toggle-list">
-                        <div class="toggle-item">
-                            <RadzenSwitch @bind-Value="_editConfig.RecordSnapshots" />
-                            <span>Record snapshots</span>
+                    <details open="@(_advancedOpen ? "open" : null)" @ontoggle="OnAdvancedToggle">
+                        <summary class="influencer-summary">
+                            <span class="param-section-label mb-0">Advanced</span>
+                            <span class="influencer-chip">@AdvancedSummaryText()</span>
+                        </summary>
+                        <div class="mt-2">
+                            <div class="param-field mb-2">
+                                <label>Model</label>
+                                <RadzenDropDown TValue="string"
+                                                Data="Orchestrator.ModelNames"
+                                                @bind-Value="_selectedModelName"
+                                                class="w-100" />
+                            </div>
+                            <div class="toggle-list">
+                                <div class="toggle-item">
+                                    <RadzenSwitch @bind-Value="_editConfig.RecordSnapshots" />
+                                    <span>Record snapshots</span>
+                                </div>
+                                <div class="toggle-item">
+                                    <RadzenSwitch @bind-Value="_editConfig.RecordEncounterHistory" />
+                                    <span>Record encounter history</span>
+                                </div>
+                                <div class="toggle-item">
+                                    <RadzenSwitch @bind-Value="_editConfig.RecordForReplay" />
+                                    <span>Record for replay</span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="toggle-item">
-                            <RadzenSwitch @bind-Value="_editConfig.RecordEncounterHistory" />
-                            <span>Record encounter history</span>
-                        </div>
-                    </div>
+                    </details>
                 </div>
 
-                @* Model selector *@
-                <div class="param-section">
-                    <p class="param-section-label">Model</p>
-                    <RadzenDropDown TValue="string"
-                                    Data="Orchestrator.ModelNames"
-                                    @bind-Value="_selectedModelName"
-                                    class="w-100" />
-                </div>
-
-                @* Watch-agent selector (step mode only) *@
-                @if (_stepModeActive)
-                {
-                    <div class="param-section">
-                        <p class="param-section-label">Watch agent</p>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <RadzenDropDown TValue="string"
-                                            Data="AgentTypeFilters"
-                                            TextProperty="Label"
-                                            ValueProperty="Value"
-                                            @bind-Value="_agentTypeFilter"
-                                            Style="width:150px"
-                                            Change="@(_ => _watchedAgentId = null)" />
-                            <RadzenDropDown TValue="int?"
-                                            Data="@GetFilteredAgentOptions()"
-                                            TextProperty="Label"
-                                            ValueProperty="AgentId"
-                                            Value="_watchedAgentId"
-                                            ValueChanged="@((int? v) => _watchedAgentId = v)"
-                                            Placeholder="-- any agent --"
-                                            AllowClear="true"
-                                            AllowFiltering="true"
-                                            class="flex-grow-1" />
-                        </div>
-                    </div>
-                }
-
-                @* Action buttons *@
-                <div class="d-flex gap-2 mt-3 align-items-center flex-wrap">
+                @* Action bar: Save only — Run controls live in the results header *@
+                <div class="action-bar">
                     <RadzenButton ButtonType="ButtonType.Button"
-                                  Text="Save"
+                                  Text="Save configuration"
                                   Variant="Variant.Outlined"
                                   ButtonStyle="ButtonStyle.Secondary"
                                   Size="ButtonSize.Medium"
                                   Click="SaveConfig"
-                                  class="flex-grow-1" />
-                    <div class="d-flex align-items-center gap-2">
-                        <RadzenSwitch @bind-Value="_isStepMode" Disabled="_isRunning || _stepModeActive" />
-                        <span class="small text-body-secondary">Step mode</span>
-                    </div>
-                    <RadzenButton ButtonType="ButtonType.Submit"
-                                  Text="@GetRunButtonText()"
-                                  Disabled="@(_isRunning || _stepModeActive)"
-                                  ButtonStyle="ButtonStyle.Primary"
-                                  Size="ButtonSize.Medium"
-                                  class="flex-grow-1" />
-                    @if (_isRunning)
-                    {
-                        <RadzenButton ButtonType="ButtonType.Button"
-                                      Text="Stop"
-                                      ButtonStyle="ButtonStyle.Danger"
-                                      Size="ButtonSize.Medium"
-                                      Click="StopSimulation" />
-                    }
+                                  class="w-100" />
                 </div>
             </EditForm>
         </div>
@@ -240,10 +220,38 @@
     <div class="col-12 col-xl-8">
 
         <div class="results-header mb-3">
-            <div>
-                <p class="eyebrow mb-1">Results workspace</p>
-                <h2 class="h3 fw-semibold mb-1">Inspect the population</h2>
-                <p class="text-body-secondary small mb-0">Charts and summaries will appear after a run.</p>
+            <h2 class="h4 fw-semibold mb-0">
+                Inspect the population
+                @if (_isHistoryView && _loadedRunEntry is not null)
+                {
+                    <small class="fs-6 fw-normal text-body-secondary ms-2">
+                        — history: @GetConfigName(_loadedRunEntry.ConfigurationId)
+                        (@_loadedRunEntry.StartedAt.ToLocalTime().ToString("HH:mm:ss"))
+                    </small>
+                }
+            </h2>
+            <div class="run-controls">
+                <div class="d-flex align-items-center gap-1">
+                    <RadzenSwitch @bind-Value="_isStepMode" Disabled="_isRunning || _stepModeActive" />
+                    <span class="small text-body-secondary">Step-by-step</span>
+                </div>
+                @if (_isRunning)
+                {
+                    <RadzenButton ButtonType="ButtonType.Button"
+                                  Text="Stop"
+                                  ButtonStyle="ButtonStyle.Danger"
+                                  Size="ButtonSize.Medium"
+                                  Click="StopSimulation" />
+                }
+                else
+                {
+                    <RadzenButton ButtonType="ButtonType.Button"
+                                  Text="@GetRunButtonText()"
+                                  Disabled="@(_stepModeActive || _isHistoryView)"
+                                  ButtonStyle="ButtonStyle.Primary"
+                                  Size="ButtonSize.Medium"
+                                  Click="@(async () => await SaveAndRun())" />
+                }
             </div>
         </div>
 
@@ -298,31 +306,151 @@
         @* Step mode controls — immediately above the encounter panel *@
         @if (_stepModeActive)
         {
-            <div class="d-flex gap-2 mb-3 flex-wrap">
-                @* Phase 1: pick agents + compute expected outcome *@
-                <RadzenButton ButtonType="ButtonType.Button"
-                              Text="Prepare meeting"
-                              ButtonStyle="ButtonStyle.Info"
-                              Size="ButtonSize.Medium"
-                              Disabled="@((Orchestrator.SteppableModel?.IsComplete ?? true) || _meetingPreviewed)"
-                              Click="PrepareStep"
-                              class="flex-grow-1" />
-                @* Phase 2: apply the prepared outcome (only shown after Prepare) *@
-                @if (_meetingPreviewed)
-                {
+            @* ── Main action card ── *@
+            <div class="step-controls-card mb-3">
+                <div class="d-flex gap-2 flex-wrap">
+                    @* Two-phase meeting controls (both modes) *@
+                    @if (!_autoRunning)
+                    {
+                        <RadzenButton ButtonType="ButtonType.Button"
+                                      Text="Prepare meeting"
+                                      ButtonStyle="ButtonStyle.Info"
+                                      Size="ButtonSize.Medium"
+                                      Disabled="@((Orchestrator.SteppableModel?.IsComplete ?? true) || _meetingPreviewed)"
+                                      Click="PrepareStep"
+                                      class="flex-grow-1" />
+                        @if (_meetingPreviewed)
+                        {
+                            <RadzenButton ButtonType="ButtonType.Button"
+                                          Text="Apply meeting"
+                                          ButtonStyle="ButtonStyle.Success"
+                                          Size="ButtonSize.Medium"
+                                          Click="CommitMeeting"
+                                          class="flex-grow-1" />
+                        }
+                    }
+                    @* Auto-run / Stop + Back — live step mode only; replay gets them in the transport *@
+                    @if (!_isReplayMode)
+                    {
+                        @if (_autoRunning)
+                        {
+                            <RadzenButton ButtonType="ButtonType.Button"
+                                          Text="Stop auto"
+                                          ButtonStyle="ButtonStyle.Danger"
+                                          Size="ButtonSize.Medium"
+                                          Click="StopAutoRun"
+                                          class="flex-grow-1" />
+                        }
+                        else
+                        {
+                            <RadzenButton ButtonType="ButtonType.Button"
+                                          Text="Auto-run"
+                                          ButtonStyle="ButtonStyle.Secondary"
+                                          Size="ButtonSize.Medium"
+                                          Disabled="@((Orchestrator.SteppableModel?.IsComplete ?? true) || _meetingPreviewed)"
+                                          Click="@(async () => await AutoRunAsync())"
+                                          class="flex-grow-1" />
+                        }
+                        @if (Orchestrator.SteppableModel?.CanStepBack ?? false)
+                        {
+                            <RadzenButton ButtonType="ButtonType.Button"
+                                          Text="← Back"
+                                          ButtonStyle="ButtonStyle.Light"
+                                          Variant="Variant.Outlined"
+                                          Size="ButtonSize.Medium"
+                                          Click="StepBack" />
+                        }
+                    }
                     <RadzenButton ButtonType="ButtonType.Button"
-                                  Text="Apply meeting"
-                                  ButtonStyle="ButtonStyle.Success"
+                                  Text="Reset"
+                                  ButtonStyle="ButtonStyle.Warning"
+                                  Variant="Variant.Outlined"
                                   Size="ButtonSize.Medium"
-                                  Click="CommitMeeting"
-                                  class="flex-grow-1" />
-                }
-                <RadzenButton ButtonType="ButtonType.Button"
-                              Text="Reset"
-                              ButtonStyle="ButtonStyle.Warning"
-                              Variant="Variant.Outlined"
-                              Size="ButtonSize.Medium"
-                              Click="ResetStepMode" />
+                                  Disabled="_autoRunning"
+                                  Click="ResetStepMode" />
+                </div>
+                @* Speed + status footer *@
+                <div class="d-flex align-items-center gap-2 flex-wrap step-controls-footer">
+                    <span class="small text-body-secondary">Speed:</span>
+                    <select class="form-select form-select-sm" style="width:150px"
+                            @onchange="@(e => _autoStepDelayMs = int.Parse(e.Value!.ToString()!))">
+                        <option value="0">Full speed</option>
+                        <option value="100">Fast (100 ms)</option>
+                        <option value="300">Medium (300 ms)</option>
+                        <option value="1000">Slow (1 s)</option>
+                        <option value="2000">Very slow (2 s)</option>
+                    </select>
+                    @if (_isReplayMode)
+                    {
+                        <span class="badge text-bg-success ms-2">Replay</span>
+                        <button class="btn btn-outline-secondary btn-sm ms-1"
+                                @onclick="ExportCsvFromReplay">Export CSV</button>
+                    }
+                </div>
+            </div>
+
+            @* ── Transport bar (replay mode only) ── *@
+            @if (_isReplayMode && Orchestrator.SteppableModel is not null)
+            {
+                <div class="replay-transport mb-3">
+                    <input type="range" class="seek-slider"
+                           min="0"
+                           max="@Orchestrator.SteppableModel.TotalSteps"
+                           value="@_sliderStep"
+                           disabled="@_autoRunning"
+                           @onchange="OnReplaySliderChanged" />
+                    <div class="transport-controls">
+                        <button class="transport-btn" title="Restart"
+                                disabled="@_autoRunning"
+                                @onclick="RestartReplay">⏮</button>
+                        <button class="transport-btn transport-btn--step" title="Step back"
+                                disabled="@(_autoRunning || !(Orchestrator.SteppableModel?.CanStepBack ?? false))"
+                                @onclick="StepBack">◀</button>
+                        @if (_autoRunning)
+                        {
+                            <button class="transport-btn transport-btn--primary" title="Stop"
+                                    @onclick="StopAutoRun">⏸</button>
+                        }
+                        else
+                        {
+                            <button class="transport-btn transport-btn--primary" title="Auto-run"
+                                    disabled="@(Orchestrator.SteppableModel?.IsComplete ?? true)"
+                                    @onclick="@(async () => await AutoRunAsync())">▶</button>
+                        }
+                        <button class="transport-btn transport-btn--step" title="Step forward"
+                                disabled="@(_autoRunning || (Orchestrator.SteppableModel?.IsComplete ?? true))"
+                                @onclick="StepForward">▶</button>
+                        <button class="transport-btn" title="Jump to end"
+                                disabled="@(_autoRunning || (Orchestrator.SteppableModel?.IsComplete ?? true))"
+                                @onclick="JumpToEnd">⏭</button>
+                    </div>
+                    <div class="transport-counter">
+                        Step <strong>@(Orchestrator.SteppableModel?.CurrentStep ?? 0)</strong>
+                        <span class="text-body-secondary fw-normal">of @(Orchestrator.SteppableModel?.TotalSteps ?? 0)</span>
+                    </div>
+                </div>
+            }
+
+            @* Watch agent — live inspection option *@
+            <div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
+                <span class="small text-body-secondary">Watch agent:</span>
+                <RadzenDropDown TValue="string"
+                                Data="AgentTypeFilters"
+                                TextProperty="Label"
+                                ValueProperty="Value"
+                                @bind-Value="_agentTypeFilter"
+                                Style="width:150px"
+                                Change="@(_ => _watchedAgentId = null)" />
+                <RadzenDropDown TValue="int?"
+                                Data="@GetFilteredAgentOptions()"
+                                TextProperty="Label"
+                                ValueProperty="AgentId"
+                                Value="_watchedAgentId"
+                                ValueChanged="@((int? v) => _watchedAgentId = v)"
+                                Placeholder="-- any agent --"
+                                AllowClear="true"
+                                AllowFiltering="true"
+                                class="flex-grow-1" />
             </div>
         }
 
@@ -427,6 +555,10 @@
                         else if (_replayActive && _replaySnapshots.Count > 0)
                         {
                             <span class="badge-pill">Snapshot @(_replayIndex + 1) / @_replaySnapshots.Count</span>
+                        }
+                        else if (_isHistoryView)
+                        {
+                            <span class="badge-pill badge-pill--history">History</span>
                         }
                         else
                         {
@@ -537,7 +669,14 @@
         <div class="chart-card mb-3">
             <div class="chart-card-header">
                 <h3 class="chart-title">Mean opinion over time</h3>
-                <span class="badge-pill">Snapshots</span>
+                @if (_isHistoryView)
+                {
+                    <span class="badge-pill badge-pill--history">History</span>
+                }
+                else
+                {
+                    <span class="badge-pill">Snapshots</span>
+                }
             </div>
             <div class="radzen-chart-shell">
                 <RadzenChart Style="height: 220px;">
@@ -549,53 +688,103 @@
             </div>
         </div>
 
-        @* Run history *@
-        @if (_selectedConfigId > 0 && _runHistory.Count > 0)
-        {
-            <div class="chart-card">
-                <h3 class="chart-title mb-3">Run history</h3>
-                <div class="table-responsive">
-                    <table class="table table-sm table-hover small mb-0">
-                        <thead>
-                            <tr>
-                                <th>Started</th>
-                                <th>Finished</th>
-                                <th>Status</th>
-                                <th>Log file</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var entry in _runHistory)
-                            {
-                                <tr>
-                                    <td>@entry.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
-                                    <td>@(entry.FinishedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "--")</td>
-                                    <td>
-                                        <span class="badge @StatusBadgeClass(entry.Status)">@entry.Status</span>
-                                    </td>
-                                    <td class="text-truncate" style="max-width:200px" title="@entry.LogFilePath">
-                                        @System.IO.Path.GetFileName(entry.LogFilePath)
-                                    </td>
-                                    <td>
-                                        @if (entry.Status == "completed")
-                                        {
-                                            <RadzenButton Text="Load"
-                                                          ButtonStyle="ButtonStyle.Info"
-                                                          Variant="Variant.Text"
-                                                          Size="ButtonSize.ExtraSmall"
-                                                          Click="@(async () => await LoadFromHistory(entry))" />
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        }
-
     </div>
+
+    @* Run history — full-width row inside the same workspace grid *@
+    <div class="col-12 mt-3">
+            <div class="chart-card">
+                <div class="d-flex align-items-center mb-3 gap-2">
+                    <h3 class="chart-title mb-0">Run history</h3>
+                    <div class="ms-auto" style="max-width:220px">
+                        <input class="form-control form-control-sm" type="search"
+                               placeholder="Search log file…"
+                               value="@_historySearch"
+                               @oninput="OnHistorySearchInput" />
+                    </div>
+                </div>
+                @if (_runHistory.Count == 0)
+                {
+                    <p class="text-body-secondary small mb-0">No runs recorded yet.</p>
+                }
+                else if (!FilteredHistory.Any())
+                {
+                    <p class="text-body-secondary small mb-0">No log files match "<em>@_historySearch</em>".</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover small mb-0" style="table-layout:fixed; width:100%">
+                            <colgroup>
+                                <col style="width:10rem" />
+                                <col style="width:12rem" />
+                                <col style="width:5.5rem" />
+                                <col style="width:7rem" />
+                                <col />
+                                <col style="width:11rem" />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th>Config</th>
+                                    <th>Started</th>
+                                    <th>Finished</th>
+                                    <th>Status</th>
+                                    <th>Log file</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in PagedHistory)
+                                {
+                                    var e = entry;
+                                    <tr>
+                                        <td style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap"
+                                            title="@GetConfigName(e.ConfigurationId)">@GetConfigName(e.ConfigurationId)</td>
+                                        <td style="white-space:nowrap">@e.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                        <td style="white-space:nowrap">@(e.FinishedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "--")</td>
+                                        <td style="white-space:nowrap">
+                                            <span class="badge @StatusBadgeClass(e.Status)">@e.Status</span>
+                                        </td>
+                                        <td style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap" title="@e.LogFilePath">
+                                            @System.IO.Path.GetFileName(e.LogFilePath)
+                                        </td>
+                                        <td style="text-align:right; white-space:nowrap">
+                                            @if (e.Status == "completed")
+                                            {
+                                                <button class="btn btn-link btn-sm p-0 text-info me-2"
+                                                        @onclick="@(() => LoadFromHistory(e))">Load</button>
+                                                @if (System.IO.Path.GetFileName(e.LogFilePath ?? "").StartsWith("replay_"))
+                                                {
+                                                    <button class="btn btn-link btn-sm p-0 text-success me-2"
+                                                            @onclick="@(() => ReplayFromHistory(e))">Replay</button>
+                                                    <button class="btn btn-link btn-sm p-0 text-secondary"
+                                                            @onclick="@(() => ExportCsvFromHistory(e))">CSV</button>
+                                                }
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (HistoryPageCount > 1)
+                    {
+                        <div class="d-flex align-items-center gap-2 mt-2">
+                            <button class="btn btn-outline-secondary btn-sm"
+                                    @onclick="@(() => _historyPage--)"
+                                    disabled="@(_historyPage <= 1)">&#8249; Prev</button>
+                            <span class="small text-body-secondary">Page @_historyPage of @HistoryPageCount</span>
+                            <button class="btn btn-outline-secondary btn-sm"
+                                    @onclick="@(() => _historyPage++)"
+                                    disabled="@(_historyPage >= HistoryPageCount)">Next &#8250;</button>
+                        </div>
+                    }
+                }
+                @if (!string.IsNullOrWhiteSpace(_historyError))
+                {
+                    <div class="alert alert-danger alert-sm mt-2 mb-0 py-1 px-2 small">@_historyError</div>
+                }
+            </div>
+        </div>
 </div>
 
 @code {
@@ -623,7 +812,7 @@
     private CancellationTokenSource? _cts;
 
     private int _distributionBins = 10;
-    private bool _showDotPlot;
+    private bool _showDotPlot = true;
     private bool _isStepMode;
     private bool _stepModeActive;
     private List<RecordedState> _replaySnapshots = [];
@@ -635,6 +824,8 @@
     private int?   _watchedAgentId;
     private string _agentTypeFilter = "all";
     private bool   _meetingPreviewed;    // true between PrepareStep and CommitMeeting
+    private bool   _influencerOpen;      // tracks <details> open state for influencer section
+    private bool   _advancedOpen;        // tracks <details> open state for advanced section
 
     // Explicit bar data — updated at defined moments, not recomputed on every render
     private record BarSlice(double Pct, string Color);
@@ -643,6 +834,32 @@
     private List<TimeSeriesPoint> _timeSeriesData = [];
     private RunResult? _lastResult;
     private List<RunLogEntry> _runHistory = [];
+    private string? _historyError;
+    private bool _isHistoryView;
+    private RunLogEntry? _loadedRunEntry;
+    private bool _isReplayMode;
+    private RunResult? _replayResult;
+    private int _sliderStep;
+    private int _autoStepDelayMs;
+    private bool _autoRunning;
+    private CancellationTokenSource? _autoRunCts;
+    private string _historySearch = "";
+    private int _historyPage = 1;
+    private const int HistoryPageSize = 10;
+
+    private List<RunLogEntry> FilteredHistory =>
+        string.IsNullOrWhiteSpace(_historySearch)
+            ? _runHistory
+            : _runHistory
+                .Where(e => System.IO.Path.GetFileName(e.LogFilePath ?? "")
+                    .Contains(_historySearch, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+    private int HistoryPageCount =>
+        Math.Max(1, (int)Math.Ceiling(FilteredHistory.Count / (double)HistoryPageSize));
+
+    private IEnumerable<RunLogEntry> PagedHistory =>
+        FilteredHistory.Skip((_historyPage - 1) * HistoryPageSize).Take(HistoryPageSize);
 
     // ── Lifecycle ────────────────────────────────────────────
     protected override async Task OnInitializedAsync()
@@ -650,6 +867,7 @@
         await RefreshConfigurations();
         if (Orchestrator.ModelNames.Count > 0)
             _selectedModelName = Orchestrator.ModelNames[0];
+        await LoadRunHistory();
     }
 
     // ── Configuration management ─────────────────────────────
@@ -706,6 +924,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Failed to delete configuration {ConfigId}", _selectedConfigId);
             _errorMessage = $"Delete failed: {ex.Message}";
         }
     }
@@ -713,7 +932,9 @@
     // ── Run management ───────────────────────────────────────
     private async Task SaveAndRun()
     {
-        if (_isRunning || _stepModeActive) return;
+        if (_isRunning || _stepModeActive || _isHistoryView) return;
+        _isHistoryView = false;
+        _loadedRunEntry = null;
 
         // Auto-save if modified
         await SaveConfig();
@@ -790,6 +1011,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Simulation run failed for config {ConfigId}", _selectedConfigId);
             _status = "Error";
             _errorMessage = ex.Message;
         }
@@ -803,12 +1025,37 @@
 
     private void StopSimulation() => _cts?.Cancel();
 
+    // ── Influencer section helpers ────────────────────────────
+    private void OnInfluencerToggle() => _influencerOpen = !_influencerOpen;
+
+    private void OnFormInvalidSubmit(EditContext _) => _influencerOpen = true;
+
+    private string InfluencerSummaryText() =>
+        _editConfig.InfluencerCount == 0
+            ? "none"
+            : $"{_editConfig.InfluencerCount} influencer{(_editConfig.InfluencerCount == 1 ? "" : "s")} · target {_editConfig.InfluencerTarget:F2} · strength {_editConfig.InfluencerStrength:F2}";
+
+    private void OnAdvancedToggle() => _advancedOpen = !_advancedOpen;
+
+    private string AdvancedSummaryText()
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        if (!string.IsNullOrEmpty(_selectedModelName))
+        {
+            var label = _selectedModelName.Replace("OpinionModel", "").Replace("Model", "").Trim();
+            if (!string.IsNullOrEmpty(label)) parts.Add(label + " model");
+        }
+        parts.Add(_editConfig.RecordSnapshots ? "Snapshots on" : "Snapshots off");
+        if (_editConfig.RecordEncounterHistory) parts.Add("History on");
+        if (_editConfig.RecordForReplay) parts.Add("Replay on");
+        return string.Join(" · ", parts);
+    }
+
     private async Task PrepareStep()
     {
         if (Orchestrator.SteppableModel is null) return;
         await Orchestrator.SteppableModel.PrepareStepAsync(_watchedAgentId);
         _meetingPreviewed = true;
-        StateHasChanged();
     }
 
     private async Task CommitMeeting()
@@ -824,14 +1071,19 @@
             if (!_showDotPlot) BuildBarData(states.Select(s => s.Opinion));
         }
 
+        _sliderStep = Orchestrator.SteppableModel.CurrentStep;
         if (Orchestrator.SteppableModel.IsComplete)
-            _status = "Step mode (complete)";
-
-        StateHasChanged();
+            _status = _isReplayMode ? "Replay (complete)" : "Step mode (complete)";
     }
 
     private void ResetStepMode()
     {
+        _autoRunCts?.Cancel();
+        _autoRunCts?.Dispose();
+        _autoRunCts = null;
+        _autoRunning = false;
+        _isReplayMode = false;
+        _replayResult = null;
         _stepModeActive = false;
         _isStepMode = false;
         _meetingPreviewed = false;
@@ -845,20 +1097,70 @@
 
     private async Task LoadRunHistory()
     {
-        if (_selectedConfigId > 0)
-            _runHistory = (await RunLogRepo.GetByConfigAsync(_selectedConfigId)).ToList();
-        else
-            _runHistory = [];
+        _runHistory = (await RunLogRepo.GetAllRecentAsync(200)).ToList();
+        _historyPage = 1;
     }
+
+    private void OnHistorySearchInput(ChangeEventArgs e)
+    {
+        _historySearch = e.Value?.ToString() ?? "";
+        _historyPage = 1;
+    }
+
+    private string GetConfigName(int configId)
+        => _configurations.FirstOrDefault(c => c.Id == configId)?.Name ?? $"Config #{configId}";
 
     private async Task LoadFromHistory(RunLogEntry entry)
     {
+        _historyError = null;
+        _status = "Loading...";
+
+        // If the user was in step/replay mode, tear it all down first so the
+        // run area is cleared and rendered read-only under the history banner.
+        if (_stepModeActive || _isReplayMode)
+        {
+            _autoRunCts?.Cancel();
+            _autoRunCts?.Dispose();
+            _autoRunCts = null;
+            _autoRunning = false;
+            _isReplayMode = false;
+            _replayResult = null;
+            _stepModeActive = false;
+            _isStepMode = false;
+            _meetingPreviewed = false;
+            _watchedAgentId = null;
+            _agentTypeFilter = "all";
+        }
+
         try
         {
             var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
-            if (json is null) return;
-            var result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions);
-            if (result is null) return;
+            if (json is null)
+            {
+                _historyError = $"Run #{entry.Id} has no saved result data.";
+                _status = "Ready";
+                return;
+            }
+
+            RunResult? result;
+            try
+            {
+                result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Failed to deserialize RunResult for run log {RunLogId}", entry.Id);
+                _historyError = $"Could not parse result for run #{entry.Id}: {ex.Message}";
+                _status = "Ready";
+                return;
+            }
+
+            if (result is null)
+            {
+                _historyError = $"Saved result for run #{entry.Id} was empty.";
+                _status = "Ready";
+                return;
+            }
 
             _lastResult = result;
             _status = "Loaded (from DB)";
@@ -875,10 +1177,276 @@
             _replayIndex = 0;
             _replayActive = false;
             BuildBarData(result.FinalOpinions);
+
+            // Load the config used for this run (read-only display)
+            var runConfig = await ConfigRepo.GetByIdAsync(entry.ConfigurationId);
+            if (runConfig is not null)
+                _editConfig = CloneConfig(runConfig);
+
+            _isHistoryView = true;
+            _loadedRunEntry = entry;
         }
         catch (Exception ex)
         {
-            _errorMessage = $"Load failed: {ex.Message}";
+            Logger.LogError(ex, "Failed to load run log {RunLogId} from history", entry.Id);
+            _historyError = $"Load failed: {ex.Message}";
+            _status = "Ready";
+        }
+    }
+
+    private async Task ReplayFromHistory(RunLogEntry entry)
+    {
+        _historyError = null;
+        _status = "Loading replay...";
+        try
+        {
+            var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
+            if (json is null)
+            {
+                _historyError = $"Run #{entry.Id} has no saved result data.";
+                _status = "Ready";
+                return;
+            }
+
+            RunResult? result;
+            try { result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions); }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Failed to deserialize RunResult for replay {RunLogId}", entry.Id);
+                _historyError = $"Could not parse result for run #{entry.Id}: {ex.Message}";
+                _status = "Ready";
+                return;
+            }
+
+            if (result is null) { _historyError = "Saved result was empty."; _status = "Ready"; return; }
+
+            if (result.Encounters is null || result.InitialStates is null)
+            {
+                _historyError = "This run was not recorded with 'Record for replay' enabled. Enable it and run again.";
+                _status = "Ready";
+                return;
+            }
+
+            Orchestrator.ConfigureForReplay(result);
+
+            _isReplayMode = true;
+            _replayResult = result;
+            _stepModeActive = true;
+            _meetingPreviewed = false;
+            _isHistoryView = false;
+            _loadedRunEntry = null;
+            _liveOpinions = [];
+            _replayActive = false;
+            _lastResult = null;
+            _timeSeriesData = [];
+            _barData = [];
+            _meanOpinion = 0;
+            _clusterCount = 0;
+            _status = "Replay mode";
+            _errorMessage = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to start replay for run log {RunLogId}", entry.Id);
+            _historyError = $"Replay failed: {ex.Message}";
+            _status = "Ready";
+        }
+    }
+
+    private void RestartReplay()
+    {
+        if (Orchestrator.SteppableModel is null) return;
+        Orchestrator.SteppableModel.InitStep();
+        _meetingPreviewed = false;
+        _sliderStep = 0;
+        _meanOpinion = 0;
+        _clusterCount = 0;
+        _barData = [];
+        _status = "Replay mode";
+    }
+
+    private async Task AutoRunAsync()
+    {
+        if (Orchestrator.SteppableModel is null) return;
+        _autoRunning = true;
+        _autoRunCts = new CancellationTokenSource();
+        try
+        {
+            while (!Orchestrator.SteppableModel.IsComplete && _autoRunning)
+            {
+                await Orchestrator.SteppableModel.PrepareStepAsync(_watchedAgentId);
+                await Orchestrator.SteppableModel.CommitMeetingAsync();
+                _meetingPreviewed = false;
+
+                var states = Orchestrator.SteppableModel.CurrentAgentStates;
+                if (states.Count > 0)
+                {
+                    _meanOpinion = states.Average(s => s.Opinion);
+                    if (!_showDotPlot) BuildBarData(states.Select(s => s.Opinion));
+                }
+
+                _sliderStep = Orchestrator.SteppableModel.CurrentStep;
+                if (Orchestrator.SteppableModel.IsComplete)
+                    _status = _isReplayMode ? "Replay (complete)" : "Step mode (complete)";
+
+                StateHasChanged();
+
+                if (_autoStepDelayMs > 0)
+                    await Task.Delay(_autoStepDelayMs, _autoRunCts.Token);
+                else
+                    await Task.Yield();
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _autoRunning = false;
+            _autoRunCts?.Dispose();
+            _autoRunCts = null;
+            StateHasChanged();
+        }
+    }
+
+    private void StopAutoRun()
+    {
+        _autoRunCts?.Cancel();
+        _autoRunning = false;
+    }
+
+    private async Task OnReplaySliderChanged(ChangeEventArgs e)
+    {
+        if (Orchestrator.SteppableModel is null) return;
+        if (!int.TryParse(e.Value?.ToString(), out int step)) return;
+
+        _meetingPreviewed = false;
+        await Orchestrator.SteppableModel.SeekToStepAsync(step);
+
+        // If a watched agent is selected, advance from the seeked position to their
+        // next encounter so the displayed state always lands on a watched meeting.
+        if (_watchedAgentId.HasValue && !Orchestrator.SteppableModel.IsComplete)
+        {
+            await Orchestrator.SteppableModel.PrepareStepAsync(_watchedAgentId);
+            await Orchestrator.SteppableModel.CommitMeetingAsync();
+        }
+
+        _sliderStep = Orchestrator.SteppableModel.CurrentStep;
+
+        var states = Orchestrator.SteppableModel.CurrentAgentStates;
+        if (states.Count > 0)
+        {
+            _meanOpinion = states.Average(s => s.Opinion);
+            if (!_showDotPlot) BuildBarData(states.Select(s => s.Opinion));
+        }
+        _status = Orchestrator.SteppableModel.IsComplete ? "Replay (complete)" : "Replay mode";
+    }
+
+    private async Task StepBack()
+    {
+        if (Orchestrator.SteppableModel is null || !Orchestrator.SteppableModel.CanStepBack) return;
+        _meetingPreviewed = false;
+        await Orchestrator.SteppableModel.StepBackAsync();
+
+        var states = Orchestrator.SteppableModel.CurrentAgentStates;
+        if (states.Count > 0)
+        {
+            _meanOpinion = states.Average(s => s.Opinion);
+            BuildBarData(states.Select(s => s.Opinion));
+        }
+        _sliderStep = Orchestrator.SteppableModel?.CurrentStep ?? 0;
+        _status = _isReplayMode ? "Replay mode" : "Step mode";
+    }
+
+    private async Task StepForward()
+    {
+        if (Orchestrator.SteppableModel is null || Orchestrator.SteppableModel.IsComplete) return;
+        _meetingPreviewed = false;
+        await Orchestrator.SteppableModel.PrepareStepAsync(_watchedAgentId);
+        await Orchestrator.SteppableModel.CommitMeetingAsync();
+
+        var states = Orchestrator.SteppableModel.CurrentAgentStates;
+        if (states.Count > 0)
+        {
+            _meanOpinion = states.Average(s => s.Opinion);
+            BuildBarData(states.Select(s => s.Opinion));
+        }
+        _sliderStep = Orchestrator.SteppableModel.CurrentStep;
+        _status = Orchestrator.SteppableModel.IsComplete ? "Replay (complete)" : "Replay mode";
+    }
+
+    private async Task JumpToEnd()
+    {
+        if (Orchestrator.SteppableModel is null) return;
+        _meetingPreviewed = false;
+        await Orchestrator.SteppableModel.SeekToStepAsync(Orchestrator.SteppableModel.TotalSteps);
+        _sliderStep = Orchestrator.SteppableModel.CurrentStep;
+
+        var states = Orchestrator.SteppableModel.CurrentAgentStates;
+        if (states.Count > 0)
+        {
+            _meanOpinion = states.Average(s => s.Opinion);
+            BuildBarData(states.Select(s => s.Opinion));
+        }
+        _status = "Replay (complete)";
+    }
+
+    private async Task ExportCsvFromHistory(RunLogEntry entry)
+    {
+        _historyError = null;
+        try
+        {
+            var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
+            if (json is null) { _historyError = $"Run #{entry.Id} has no saved result."; return; }
+            var result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions);
+            if (result?.Encounters is null) { _historyError = "No encounter data in this run."; return; }
+            var safeName = System.IO.Path.GetFileNameWithoutExtension(entry.LogFilePath ?? $"run_{entry.Id}");
+            await JS.InvokeVoidAsync("downloadFile", $"{safeName}.csv", BuildEncountersCsv(result.Encounters));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to export CSV for run log {RunLogId}", entry.Id);
+            _historyError = $"Export failed: {ex.Message}";
+        }
+    }
+
+    private async Task ExportCsvFromReplay()
+    {
+        if (_replayResult?.Encounters is null) return;
+        var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFile", $"replay_export_{timestamp}.csv",
+                BuildEncountersCsv(_replayResult.Encounters));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to trigger CSV download");
+        }
+    }
+
+    private static string BuildEncountersCsv(IReadOnlyList<Encounter> encounters)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Step,AgentA,OpinionABefore,OpinionAAfter,AgentB,OpinionBBefore,OpinionBAfter,Interacted");
+        foreach (var e in encounters)
+            sb.AppendLine(string.Create(ci,
+                $"{e.Step},{e.AgentAId},{e.OpinionABefore:F6},{e.OpinionAAfter:F6},{e.AgentBId},{e.OpinionBBefore:F6},{e.OpinionBAfter:F6},{e.Interacted}"));
+        return sb.ToString();
+    }
+
+    private void ExitHistoryView()
+    {
+        _isHistoryView = false;
+        _loadedRunEntry = null;
+        // Restore editable config from whatever is currently selected
+        if (_selectedConfigId > 0)
+        {
+            var found = _configurations.FirstOrDefault(c => c.Id == _selectedConfigId);
+            if (found is not null) _editConfig = CloneConfig(found);
+        }
+        else
+        {
+            _editConfig = new ExperimentConfiguration();
         }
     }
 
@@ -1223,8 +1791,8 @@
     private string GetRunButtonText()
     {
         if (_isRunning) return "Running…";
-        if (_isStepMode) return "Configure";
-        return "Run";
+        if (_isStepMode) return "Start step mode";
+        return "Run simulation";
     }
 
     private static ExperimentConfiguration CloneConfig(ExperimentConfiguration src) => new()
@@ -1246,7 +1814,8 @@
         ClusterTolerance = src.ClusterTolerance,
         SnapshotInterval = src.SnapshotInterval,
         RecordSnapshots = src.RecordSnapshots,
-        RecordEncounterHistory = src.RecordEncounterHistory
+        RecordEncounterHistory = src.RecordEncounterHistory,
+        RecordForReplay = src.RecordForReplay
     };
 
     private static string StatusBadgeClass(string status) => status switch

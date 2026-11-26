@@ -1,11 +1,30 @@
+using OpinionSimulation;
 using OpinionSimulation.Components;
 using OpinionSimulation.Data;
 using OpinionSimulation.Logging;
 using OpinionSimulation.Services;
 using OpinionSimulation.Simulation;
 using Radzen;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ── Global application logger ────────────────────────────────────────────────
+var logsDir = Path.Combine(builder.Environment.ContentRootPath, "logs");
+Directory.CreateDirectory(logsDir);
+
+builder.Host.UseSerilog((_, lc) => lc
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.AspNetCore", Serilog.Events.LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", Serilog.Events.LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+    .WriteTo.File(
+        Path.Combine(logsDir, "app-.log"),
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30,
+        outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}"));
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -39,6 +58,8 @@ using (var scope = app.Services.CreateScope())
     var init = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
     await init.InitializeAsync();
 }
+
+app.UseMiddleware<ExceptionLoggingMiddleware>();
 
 if (!app.Environment.IsDevelopment())
 {

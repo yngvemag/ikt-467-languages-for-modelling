@@ -9,7 +9,8 @@ public sealed class SimulationOrchestrator(
     IEnumerable<IModelRun> models,
     IRunLogRepository runLogRepo,
     IRunLogger runLogger,
-    IWebHostEnvironment env)
+    IWebHostEnvironment env,
+    ILogger<SimulationOrchestrator> logger)
 {
     private readonly IReadOnlyList<IModelRun> _models = models.ToList();
 
@@ -21,6 +22,13 @@ public sealed class SimulationOrchestrator(
             ?? throw new InvalidOperationException($"Model '{modelName}' not found.");
         model.Configure(config);
         if (model is ISteppable s) { s.InitStep(); SteppableModel = s; }
+    }
+
+    public void ConfigureForReplay(RunResult result)
+    {
+        if (result.Encounters is null || result.InitialStates is null)
+            throw new InvalidOperationException("Run result does not contain replay data. Enable 'Record for replay' on the next run.");
+        SteppableModel = new ReplayModel(result.InitialStates, result.Encounters);
     }
 
     public IReadOnlyList<string> ModelNames =>
@@ -40,7 +48,8 @@ public sealed class SimulationOrchestrator(
         string logsDir = Path.Combine(env.ContentRootPath, "logs");
         Directory.CreateDirectory(logsDir);
         string safeName = string.Join("_", config.Name.Split(Path.GetInvalidFileNameChars()));
-        string logFile = Path.Combine(logsDir, $"run_{safeName}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.log");
+        string prefix = config.RecordForReplay ? "replay" : "run";
+        string logFile = Path.Combine(logsDir, $"{prefix}_{safeName}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.log");
 
         // If config is not yet persisted, skip DB logging
         int runLogId = 0;
@@ -62,12 +71,16 @@ public sealed class SimulationOrchestrator(
         }
         catch (OperationCanceledException)
         {
+            logger.LogInformation("Simulation cancelled (config {ConfigId}, run log {RunLogId})",
+                config.Id, runLogId);
             if (runLogId > 0)
                 await runLogRepo.UpdateStatusAsync(runLogId, "failed");
             throw;
         }
-        catch
+        catch (Exception ex)
         {
+            logger.LogError(ex, "Simulation failed (config {ConfigId}, run log {RunLogId})",
+                config.Id, runLogId);
             if (runLogId > 0)
                 await runLogRepo.UpdateStatusAsync(runLogId, "failed");
             throw;

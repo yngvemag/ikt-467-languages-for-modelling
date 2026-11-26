@@ -45,6 +45,20 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
             });
     }
 
+    public async Task<IReadOnlyList<RunLogEntry>> GetAllRecentAsync(int limit = 50)
+    {
+        await using var conn = dbFactory.CreateConnection();
+        var rows = await conn.QueryAsync<DbRow>(
+            """
+            SELECT Id, ConfigurationId, StartedAt, FinishedAt, LogFilePath, Status
+            FROM RunLogs
+            ORDER BY StartedAt DESC
+            LIMIT @Limit
+            """,
+            new { Limit = limit });
+        return rows.Select(MapRow).ToList();
+    }
+
     public async Task<IReadOnlyList<RunLogEntry>> GetByConfigAsync(int configId)
     {
         await using var conn = dbFactory.CreateConnection();
@@ -60,16 +74,7 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
             """,
             new { ConfigId = configId });
 
-        return rows.Select(r => new RunLogEntry
-        {
-            Id = (int)r.Id,
-            ConfigurationId = (int)r.ConfigurationId,
-            StartedAt = DateTime.Parse(r.StartedAt),
-            FinishedAt = r.FinishedAt is null ? null : DateTime.Parse(r.FinishedAt),
-            LogFilePath = r.LogFilePath,
-            Status = r.Status,
-            ResultJson = null   // loaded on demand via GetResultJsonAsync
-        }).ToList();
+        return rows.Select(MapRow).ToList();
     }
 
     public async Task<string?> GetResultJsonAsync(int runLogId)
@@ -87,6 +92,17 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
             "DELETE FROM RunLogs WHERE ConfigurationId = @ConfigId",
             new { ConfigId = configId });
     }
+
+    private static RunLogEntry MapRow(DbRow r) => new()
+    {
+        Id = (int)r.Id,
+        ConfigurationId = (int)r.ConfigurationId,
+        StartedAt = DateTime.Parse(r.StartedAt),
+        FinishedAt = r.FinishedAt is null ? null : DateTime.Parse(r.FinishedAt),
+        LogFilePath = r.LogFilePath,
+        Status = r.Status,
+        ResultJson = null
+    };
 
     private sealed record DbRow(
         long Id,

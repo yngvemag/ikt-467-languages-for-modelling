@@ -12,6 +12,8 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
     private Population _population = null!;
     private readonly List<RecordedState> _snapshots = [];
     private readonly List<Encounter> _encounters = [];
+    private List<AgentState> _initialStates = [];
+    private readonly Stack<(int Step, Encounter? Last)> _stepHistory = new();
     private RunResult? _result;
     private DateTime _startedAt;
     private CancellationTokenSource? _stopCts;
@@ -36,6 +38,7 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         ?? [];
 
     public Encounter? LastEncounter => _lastEncounter;
+    public bool CanStepBack => _stepHistory.Count > 0;
 
     public bool HasPendingMeeting => _pendingA is not null;
 
@@ -61,6 +64,7 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         _pendingOutcome = null;
         _snapshots.Clear();
         _encounters.Clear();
+        _stepHistory.Clear();
         _startedAt = DateTime.UtcNow;
     }
 
@@ -104,6 +108,8 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         if (_pendingA is null || _pendingB is null || !_pendingOutcome.HasValue)
             return Task.CompletedTask;
 
+        _stepHistory.Push((_currentStep, _lastEncounter));
+
         _currentStep++;
         var (newA, newB, interacted) = _pendingOutcome.Value;
         double opA = _pendingA.Opinion;
@@ -114,8 +120,8 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
 
         _lastEncounter = new Encounter(_currentStep, _pendingA.Id, _pendingB.Id, opA, opB, newA, newB, interacted);
 
-        if (_config.RecordEncounterHistory)
-            _encounters.Add(_lastEncounter);
+        // Always record in step mode so StepBackAsync can re-apply the history.
+        _encounters.Add(_lastEncounter);
 
         _pendingA = null;
         _pendingB = null;
@@ -135,6 +141,63 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
     {
         await PrepareStepAsync(null);
         await CommitMeetingAsync();
+    }
+
+    public Task StepBackAsync()
+    {
+        if (_stepHistory.Count == 0) return Task.CompletedTask;
+        var (targetStep, previousLast) = _stepHistory.Pop();
+
+        // Reset all agent opinions to initial
+        var agentById = _population.Agents.ToDictionary(a => a.Id);
+        foreach (var s in _initialStates)
+            agentById[s.AgentId].Opinion = s.Opinion;
+
+        // Re-apply the first targetStep encounters
+        for (int i = 0; i < targetStep; i++)
+        {
+            agentById[_encounters[i].AgentAId].Opinion = _encounters[i].OpinionAAfter;
+            agentById[_encounters[i].AgentBId].Opinion = _encounters[i].OpinionBAfter;
+        }
+
+        // Discard encounters that are now in the future so the list stays consistent
+        while (_encounters.Count > targetStep)
+            _encounters.RemoveAt(_encounters.Count - 1);
+
+        _currentStep = targetStep;
+        _pendingA = null;
+        _pendingB = null;
+        _pendingOutcome = null;
+        _lastEncounter = previousLast;
+        _result = null;
+        return Task.CompletedTask;
+    }
+
+    public Task SeekToStepAsync(int targetStep)
+    {
+        targetStep = Math.Clamp(targetStep, 0, _encounters.Count);
+
+        var agentById = _population.Agents.ToDictionary(a => a.Id);
+        foreach (var s in _initialStates)
+            agentById[s.AgentId].Opinion = s.Opinion;
+
+        for (int i = 0; i < targetStep; i++)
+        {
+            agentById[_encounters[i].AgentAId].Opinion = _encounters[i].OpinionAAfter;
+            agentById[_encounters[i].AgentBId].Opinion = _encounters[i].OpinionBAfter;
+        }
+
+        while (_encounters.Count > targetStep)
+            _encounters.RemoveAt(_encounters.Count - 1);
+
+        _currentStep = targetStep;
+        _pendingA = null;
+        _pendingB = null;
+        _pendingOutcome = null;
+        _lastEncounter = targetStep > 0 ? _encounters[targetStep - 1] : null;
+        _result = null;
+        _stepHistory.Clear();
+        return Task.CompletedTask;
     }
 
     /// Computes what the meeting outcome would be without modifying any agent.
@@ -186,6 +249,10 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         _snapshots.Clear();
         _encounters.Clear();
         _result = null;
+        // Capture agent opinions before any encounters for replay support
+        _initialStates = _population.Agents
+            .Select(a => new AgentState(a.Id, a.Opinion, a.IsInfluencer))
+            .ToList();
     }
 
     public async Task StartAsync(IProgress<SimulationProgress> progress, CancellationToken ct)
@@ -205,7 +272,7 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
             _currentStep = step;
             DoOneStep(step);
 
-            if (_config.RecordEncounterHistory)
+            if (_config.RecordEncounterHistory || _config.RecordForReplay)
                 _encounters.Add(_lastEncounter!);
 
             if (_config.RecordSnapshots && step % _config.SnapshotInterval == 0)
@@ -336,7 +403,9 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
             finalOpinions,
             timeSeries,
             DateTime.UtcNow - _startedAt,
-            _snapshots);
+            _snapshots,
+            _config.RecordForReplay ? (IReadOnlyList<AgentState>)_initialStates : null,
+            _config.RecordForReplay ? (IReadOnlyList<Encounter>)_encounters : null);
     }
 
     private static Population BuildPopulation(ExperimentConfiguration config)
