@@ -28,5 +28,23 @@ public sealed class DatabaseInitializer(IDbConnectionFactory dbFactory)
             );
             """;
         await cmd.ExecuteNonQueryAsync();
+
+        // Migrations: add binary blob columns if not present (safe to run repeatedly).
+        await AddColumnIfMissingAsync(conn, "RunLogs", "EncountersBlob", "BLOB");
+        await AddColumnIfMissingAsync(conn, "RunLogs", "SnapshotsBlob",  "BLOB");
+    }
+
+    private static async Task AddColumnIfMissingAsync(
+        System.Data.Common.DbConnection conn, string table, string column, string type)
+    {
+        await using var check = conn.CreateCommand();
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name='{column}'";
+        var exists = (long)(await check.ExecuteScalarAsync() ?? 0L) > 0;
+        if (!exists)
+        {
+            await using var alter = conn.CreateCommand();
+            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {type}";
+            await alter.ExecuteNonQueryAsync();
+        }
     }
 }

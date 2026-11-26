@@ -420,6 +420,43 @@ details[open] > .influencer-summary::after {
     color: #92400e;
 }
 
+.badge-pill--replay {
+    background: #dcfce7;
+    border-color: #86efac;
+    color: #166534;
+}
+
+.badge-pill--snapshot {
+    background: #ede9fe;
+    border-color: #c4b5fd;
+    color: #5b21b6;
+}
+
+/* ─────────────────────────────────────────────────
+   SNAPSHOT TRANSPORT
+───────────────────────────────────────────────── */
+.snapshot-transport {
+    background: var(--app-surface-raised);
+    border: 1px solid var(--app-border);
+    border-radius: var(--app-radius);
+    padding: 0.65rem 0.85rem 0.75rem;
+}
+
+.snapshot-transport-label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.6rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #5b21b6;
+}
+
+.snapshot-transport-label .text-body-secondary {
+    font-weight: 400;
+    font-size: 0.72rem;
+}
+
 /* ─────────────────────────────────────────────────
    STEP CONTROLS CARD
 ───────────────────────────────────────────────── */
@@ -592,6 +629,100 @@ details[open] > .influencer-summary::after {
     box-shadow: none;
     cursor: not-allowed;
 }
+
+/* ─────────────────────────────────────────────────
+   RUN HISTORY TABLE
+───────────────────────────────────────────────── */
+.history-search {
+    display: block;
+    width: 100%;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.8rem;
+    color: var(--app-ink);
+    background: var(--app-surface);
+    border: 1px solid var(--app-border);
+    border-radius: 0.5rem;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.history-search::placeholder { color: var(--app-muted); }
+.history-search:focus {
+    border-color: var(--app-primary);
+    box-shadow: 0 0 0 3px rgba(49, 94, 251, 0.12);
+}
+
+.history-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    color: var(--app-ink);
+    table-layout: fixed;
+}
+.history-table thead th {
+    padding: 0 0.5rem 0.6rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--app-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--app-border);
+    white-space: nowrap;
+}
+.history-table tbody td {
+    padding: 0.55rem 0.5rem;
+    border-bottom: 1px solid #f1f3f7;
+    vertical-align: middle;
+}
+.history-table tbody tr:last-child td { border-bottom: 0; }
+.history-table tbody tr:hover td     { background: var(--app-surface); }
+
+.history-action-btn {
+    background: none;
+    border: none;
+    padding: 0.2em 0.5em;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border-radius: 0.4rem;
+    cursor: pointer;
+    line-height: 1.4;
+    transition: background 0.12s ease;
+}
+.history-action-btn--load              { color: var(--app-primary); }
+.history-action-btn--load:hover        { background: rgba(49, 94, 251, 0.09); }
+.history-action-btn--snap              { color: #7c3aed; }
+.history-action-btn--snap:hover        { background: rgba(124, 58, 237, 0.09); }
+.history-action-btn--replay            { color: #16a34a; }
+.history-action-btn--replay:hover      { background: rgba(22, 163, 74, 0.09); }
+
+.history-pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+}
+.history-pager-btn {
+    padding: 0.28rem 0.7rem;
+    font-family: inherit;
+    font-size: 0.775rem;
+    font-weight: 500;
+    color: var(--app-muted);
+    background: var(--app-surface-raised);
+    border: 1px solid var(--app-border);
+    border-radius: 0.45rem;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease;
+}
+.history-pager-btn:hover:not(:disabled) {
+    border-color: var(--app-primary);
+    color: var(--app-primary);
+}
+.history-pager-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+.badge-pill--completed { background: #dcfce7; border-color: #86efac; color: #166534; }
+.badge-pill--running   { background: #fef9c3; border-color: #fde047; color: #854d0e; }
+.badge-pill--failed    { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
 
 /* ─────────────────────────────────────────────────
    BLAZOR INTERNALS

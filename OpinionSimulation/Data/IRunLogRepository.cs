@@ -8,6 +8,6 @@ public interface IRunLogRepository
     Task UpdateStatusAsync(int runLogId, string status, RunResult? result = null);
     Task<IReadOnlyList<RunLogEntry>> GetAllRecentAsync(int limit = 50);
     Task<IReadOnlyList<RunLogEntry>> GetByConfigAsync(int configId);
-    Task<string?> GetResultJsonAsync(int runLogId);
+    Task<RunResult?> GetRunResultAsync(int runLogId);
     Task DeleteByConfigAsync(int configId);
 }

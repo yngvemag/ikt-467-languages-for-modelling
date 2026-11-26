@@ -1,6 +1,5 @@
 @page "/"
 @rendermode InteractiveServer
-@using System.Text.Json
 @using System.Globalization
 @inject IConfigurationRepository ConfigRepo
 @inject IRunLogRepository RunLogRepo
@@ -19,7 +18,14 @@
             @if (_isHistoryView && _loadedRunEntry is not null)
             {
                 <div class="history-banner">
-                    <span class="fw-semibold">History view</span>
+                    @if (_isSnapshotReplayMode)
+                    {
+                        <span class="fw-semibold">Snapshot replay</span>
+                    }
+                    else
+                    {
+                        <span class="fw-semibold">History view</span>
+                    }
                     <span class="text-body-secondary">— @_loadedRunEntry.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</span>
                     <button class="btn btn-link btn-sm p-0 ms-auto" @onclick="ExitHistoryView">Exit</button>
                 </div>
@@ -372,19 +378,15 @@
                 @* Speed + status footer *@
                 <div class="d-flex align-items-center gap-2 flex-wrap step-controls-footer">
                     <span class="small text-body-secondary">Speed:</span>
-                    <select class="form-select form-select-sm" style="width:150px"
-                            @onchange="@(e => _autoStepDelayMs = int.Parse(e.Value!.ToString()!))">
-                        <option value="0">Full speed</option>
-                        <option value="100">Fast (100 ms)</option>
-                        <option value="300">Medium (300 ms)</option>
-                        <option value="1000">Slow (1 s)</option>
-                        <option value="2000">Very slow (2 s)</option>
-                    </select>
+                    <RadzenDropDown TValue="int"
+                                    Data="_speedOptions"
+                                    TextProperty="Label"
+                                    ValueProperty="Value"
+                                    @bind-Value="_autoStepDelayMs"
+                                    Style="width: 160px" />
                     @if (_isReplayMode)
                     {
-                        <span class="badge text-bg-success ms-2">Replay</span>
-                        <button class="btn btn-outline-secondary btn-sm ms-1"
-                                @onclick="ExportCsvFromReplay">Export CSV</button>
+                        <span class="badge-pill badge-pill--replay">Replay</span>
                     }
                 </div>
             </div>
@@ -554,7 +556,10 @@
                         }
                         else if (_replayActive && _replaySnapshots.Count > 0)
                         {
-                            <span class="badge-pill">Snapshot @(_replayIndex + 1) / @_replaySnapshots.Count</span>
+                            <span class="badge-pill badge-pill--snapshot">
+                                Snapshot @(_replayIndex + 1) / @_replaySnapshots.Count
+                                &nbsp;·&nbsp; step @_replaySnapshots[_replayIndex].Step.ToString("N0")
+                            </span>
                         }
                         else if (_isHistoryView)
                         {
@@ -605,43 +610,61 @@
                         @BuildDotPlotSvg()
                     }
 
-                    @* Replay controls *@
-                    @if (_replaySnapshots.Count > 0)
+                    @* Snapshot transport *@
+                    @if (_replayActive || (_lastResult?.Snapshots.Count > 0))
                     {
-                        <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
-                            @if (!_replayActive)
-                            {
-                                <RadzenButton Text="Replay snapshots"
+                        @if (!_replayActive)
+                        {
+                            <div class="d-flex align-items-center gap-2 mt-2">
+                                <RadzenButton Text="Browse snapshots"
                                               ButtonStyle="ButtonStyle.Secondary"
                                               Variant="Variant.Outlined"
                                               Size="ButtonSize.ExtraSmall"
                                               Click="ReplayEnter" />
-                                <span class="small text-body-secondary">@_replaySnapshots.Count snapshots</span>
-                            }
-                            else
-                            {
-                                <RadzenButton Text="◀ Prev"
-                                              ButtonStyle="ButtonStyle.Secondary"
-                                              Variant="Variant.Outlined"
-                                              Size="ButtonSize.ExtraSmall"
-                                              Disabled="_replayIndex <= 0"
-                                              Click="ReplayPrev" />
-                                <span class="small text-body-secondary">
-                                    @(_replayIndex + 1) / @_replaySnapshots.Count
-                                </span>
-                                <RadzenButton Text="Next ▶"
-                                              ButtonStyle="ButtonStyle.Secondary"
-                                              Variant="Variant.Outlined"
-                                              Size="ButtonSize.ExtraSmall"
-                                              Disabled="_replayIndex >= _replaySnapshots.Count - 1"
-                                              Click="ReplayNext" />
-                                <RadzenButton Text="✕ Exit"
-                                              ButtonStyle="ButtonStyle.Light"
-                                              Variant="Variant.Text"
-                                              Size="ButtonSize.ExtraSmall"
-                                              Click="ReplayExit" />
-                            }
-                        </div>
+                                <span class="small text-body-secondary">@_lastResult!.Snapshots.Count snapshots recorded</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="snapshot-transport mt-2">
+                                <div class="snapshot-transport-label">
+                                    @if (_isSnapshotReplayMode)
+                                    {
+                                        <span class="fw-semibold">Snapshot replay</span>
+                                        <span class="text-body-secondary">steps follow snapshots, not individual encounters</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Snapshots</span>
+                                        <span class="text-body-secondary">periodic population views, not individual steps</span>
+                                    }
+                                    <button class="btn btn-link btn-sm p-0 ms-auto" @onclick="ReplayExit">✕ Exit</button>
+                                </div>
+                                <input type="range" class="seek-slider"
+                                       min="0" max="@(_replaySnapshots.Count - 1)"
+                                       value="@_replayIndex"
+                                       @onchange="@(e => SnapshotSeek(int.Parse(e.Value!.ToString()!)))" />
+                                <div class="transport-controls">
+                                    <button class="transport-btn" title="First snapshot"
+                                            disabled="@(_replayIndex <= 0)"
+                                            @onclick="SnapshotFirst">⏮</button>
+                                    <button class="transport-btn transport-btn--step" title="Previous snapshot"
+                                            disabled="@(_replayIndex <= 0)"
+                                            @onclick="ReplayPrev">◀</button>
+                                    <button class="transport-btn transport-btn--step" title="Next snapshot"
+                                            disabled="@(_replayIndex >= _replaySnapshots.Count - 1)"
+                                            @onclick="ReplayNext">▶</button>
+                                    <button class="transport-btn" title="Last snapshot"
+                                            disabled="@(_replayIndex >= _replaySnapshots.Count - 1)"
+                                            @onclick="SnapshotLast">⏭</button>
+                                </div>
+                                <div class="transport-counter">
+                                    Snapshot <strong>@(_replayIndex + 1)</strong>
+                                    <span class="text-body-secondary fw-normal">of @_replaySnapshots.Count</span>
+                                    &nbsp;·&nbsp; step <strong>@_replaySnapshots[_replayIndex].Step.ToString("N0")</strong>
+                                </div>
+                            </div>
+                        }
                     }
                 </div>
             </div>
@@ -696,7 +719,7 @@
                 <div class="d-flex align-items-center mb-3 gap-2">
                     <h3 class="chart-title mb-0">Run history</h3>
                     <div class="ms-auto" style="max-width:220px">
-                        <input class="form-control form-control-sm" type="search"
+                        <input class="history-search" type="search"
                                placeholder="Search log file…"
                                value="@_historySearch"
                                @oninput="OnHistorySearchInput" />
@@ -713,14 +736,14 @@
                 else
                 {
                     <div class="table-responsive">
-                        <table class="table table-sm table-hover small mb-0" style="table-layout:fixed; width:100%">
+                        <table class="history-table">
                             <colgroup>
                                 <col style="width:10rem" />
                                 <col style="width:12rem" />
                                 <col style="width:5.5rem" />
                                 <col style="width:7rem" />
                                 <col />
-                                <col style="width:11rem" />
+                                <col style="width:14rem" />
                             </colgroup>
                             <thead>
                                 <tr>
@@ -742,7 +765,7 @@
                                         <td style="white-space:nowrap">@e.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</td>
                                         <td style="white-space:nowrap">@(e.FinishedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "--")</td>
                                         <td style="white-space:nowrap">
-                                            <span class="badge @StatusBadgeClass(e.Status)">@e.Status</span>
+                                            <span class="badge-pill @StatusBadgeClass(e.Status)">@e.Status</span>
                                         </td>
                                         <td style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap" title="@e.LogFilePath">
                                             @System.IO.Path.GetFileName(e.LogFilePath)
@@ -750,14 +773,14 @@
                                         <td style="text-align:right; white-space:nowrap">
                                             @if (e.Status == "completed")
                                             {
-                                                <button class="btn btn-link btn-sm p-0 text-info me-2"
+                                                <button class="history-action-btn history-action-btn--load"
                                                         @onclick="@(() => LoadFromHistory(e))">Load</button>
+                                                <button class="history-action-btn history-action-btn--snap"
+                                                        @onclick="@(() => SnapshotReplayFromHistory(e))">Snap Replay</button>
                                                 @if (System.IO.Path.GetFileName(e.LogFilePath ?? "").StartsWith("replay_"))
                                                 {
-                                                    <button class="btn btn-link btn-sm p-0 text-success me-2"
+                                                    <button class="history-action-btn history-action-btn--replay"
                                                             @onclick="@(() => ReplayFromHistory(e))">Replay</button>
-                                                    <button class="btn btn-link btn-sm p-0 text-secondary"
-                                                            @onclick="@(() => ExportCsvFromHistory(e))">CSV</button>
                                                 }
                                             }
                                         </td>
@@ -768,12 +791,12 @@
                     </div>
                     @if (HistoryPageCount > 1)
                     {
-                        <div class="d-flex align-items-center gap-2 mt-2">
-                            <button class="btn btn-outline-secondary btn-sm"
+                        <div class="history-pager">
+                            <button class="history-pager-btn"
                                     @onclick="@(() => _historyPage--)"
                                     disabled="@(_historyPage <= 1)">&#8249; Prev</button>
-                            <span class="small text-body-secondary">Page @_historyPage of @HistoryPageCount</span>
-                            <button class="btn btn-outline-secondary btn-sm"
+                            <span style="font-size:0.775rem; color:var(--app-muted)">Page @_historyPage of @HistoryPageCount</span>
+                            <button class="history-pager-btn"
                                     @onclick="@(() => _historyPage++)"
                                     disabled="@(_historyPage >= HistoryPageCount)">Next &#8250;</button>
                         </div>
@@ -788,8 +811,6 @@
 </div>
 
 @code {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
-
     private static readonly IReadOnlyList<FilterOption> AgentTypeFilters = [
         new("all",        "All agents"),
         new("influencer", "Influencers only"),
@@ -838,6 +859,7 @@
     private bool _isHistoryView;
     private RunLogEntry? _loadedRunEntry;
     private bool _isReplayMode;
+    private bool _isSnapshotReplayMode;
     private RunResult? _replayResult;
     private int _sliderStep;
     private int _autoStepDelayMs;
@@ -1134,30 +1156,10 @@
 
         try
         {
-            var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
-            if (json is null)
-            {
-                _historyError = $"Run #{entry.Id} has no saved result data.";
-                _status = "Ready";
-                return;
-            }
-
-            RunResult? result;
-            try
-            {
-                result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Failed to deserialize RunResult for run log {RunLogId}", entry.Id);
-                _historyError = $"Could not parse result for run #{entry.Id}: {ex.Message}";
-                _status = "Ready";
-                return;
-            }
-
+            var result = await RunLogRepo.GetRunResultAsync(entry.Id);
             if (result is null)
             {
-                _historyError = $"Saved result for run #{entry.Id} was empty.";
+                _historyError = $"Run #{entry.Id} has no saved result data.";
                 _status = "Ready";
                 return;
             }
@@ -1173,7 +1175,9 @@
                 .Select(tp => new TimeSeriesPoint(tp.Step.ToString(), tp.MeanOpinion))
                 .ToList();
 
-            _replaySnapshots = result.Snapshots.ToList();
+            // Snapshots are loaded lazily — only copied into _replaySnapshots when
+            // the user opens "Browse snapshots", avoiding a large render on Load.
+            _replaySnapshots = [];
             _replayIndex = 0;
             _replayActive = false;
             BuildBarData(result.FinalOpinions);
@@ -1200,25 +1204,8 @@
         _status = "Loading replay...";
         try
         {
-            var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
-            if (json is null)
-            {
-                _historyError = $"Run #{entry.Id} has no saved result data.";
-                _status = "Ready";
-                return;
-            }
-
-            RunResult? result;
-            try { result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions); }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Failed to deserialize RunResult for replay {RunLogId}", entry.Id);
-                _historyError = $"Could not parse result for run #{entry.Id}: {ex.Message}";
-                _status = "Ready";
-                return;
-            }
-
-            if (result is null) { _historyError = "Saved result was empty."; _status = "Ready"; return; }
+            var result = await RunLogRepo.GetRunResultAsync(entry.Id);
+            if (result is null) { _historyError = $"Run #{entry.Id} has no saved result data."; _status = "Ready"; return; }
 
             if (result.Encounters is null || result.InitialStates is null)
             {
@@ -1249,6 +1236,75 @@
         {
             Logger.LogError(ex, "Failed to start replay for run log {RunLogId}", entry.Id);
             _historyError = $"Replay failed: {ex.Message}";
+            _status = "Ready";
+        }
+    }
+
+    private async Task SnapshotReplayFromHistory(RunLogEntry entry)
+    {
+        _historyError = null;
+        _status = "Loading...";
+
+        if (_stepModeActive || _isReplayMode)
+        {
+            _autoRunCts?.Cancel();
+            _autoRunCts?.Dispose();
+            _autoRunCts = null;
+            _autoRunning = false;
+            _isReplayMode = false;
+            _replayResult = null;
+            _stepModeActive = false;
+            _isStepMode = false;
+            _meetingPreviewed = false;
+            _watchedAgentId = null;
+            _agentTypeFilter = "all";
+        }
+
+        try
+        {
+            var result = await RunLogRepo.GetRunResultAsync(entry.Id);
+            if (result is null)
+            {
+                _historyError = $"Run #{entry.Id} has no saved result data.";
+                _status = "Ready";
+                return;
+            }
+
+            if (result.Snapshots.Count == 0)
+            {
+                _historyError = "This run has no snapshots recorded. Enable snapshot recording and run again.";
+                _status = "Ready";
+                return;
+            }
+
+            _lastResult = result;
+            _clusterCount = result.ClusterCount;
+            _meanOpinion = result.FinalMeanOpinion;
+            _progressPercent = 100;
+            _liveOpinions = [];
+
+            _timeSeriesData = result.OpinionTimeSeries
+                .Select(tp => new TimeSeriesPoint(tp.Step.ToString(), tp.MeanOpinion))
+                .ToList();
+
+            var runConfig = await ConfigRepo.GetByIdAsync(entry.ConfigurationId);
+            if (runConfig is not null)
+                _editConfig = CloneConfig(runConfig);
+
+            _replaySnapshots = result.Snapshots.ToList();
+            _replayIndex = 0;
+            _replayActive = true;
+            _isSnapshotReplayMode = true;
+            _isHistoryView = true;
+            _loadedRunEntry = entry;
+            BuildBarData(GetReplayOpinions());
+            _status = "Snapshot replay";
+            _errorMessage = null;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to start snapshot replay for run log {RunLogId}", entry.Id);
+            _historyError = $"Snapshot replay failed: {ex.Message}";
             _status = "Ready";
         }
     }
@@ -1394,9 +1450,7 @@
         _historyError = null;
         try
         {
-            var json = await RunLogRepo.GetResultJsonAsync(entry.Id);
-            if (json is null) { _historyError = $"Run #{entry.Id} has no saved result."; return; }
-            var result = JsonSerializer.Deserialize<RunResult>(json, JsonOptions);
+            var result = await RunLogRepo.GetRunResultAsync(entry.Id);
             if (result?.Encounters is null) { _historyError = "No encounter data in this run."; return; }
             var safeName = System.IO.Path.GetFileNameWithoutExtension(entry.LogFilePath ?? $"run_{entry.Id}");
             await JS.InvokeVoidAsync("downloadFile", $"{safeName}.csv", BuildEncountersCsv(result.Encounters));
@@ -1438,6 +1492,9 @@
     {
         _isHistoryView = false;
         _loadedRunEntry = null;
+        _replayActive = false;
+        _replaySnapshots = [];
+        _isSnapshotReplayMode = false;
         // Restore editable config from whatever is currently selected
         if (_selectedConfigId > 0)
         {
@@ -1492,10 +1549,27 @@
 
     private void TogglePlotMode() { _showDotPlot = !_showDotPlot; if (!_showDotPlot) UpdateBarData(); }
 
-    private void ReplayEnter() { _replayActive = true;  BuildBarData(GetReplayOpinions()); }
-    private void ReplayExit()  { _replayActive = false; UpdateBarData(); }
-    private void ReplayPrev()  { if (_replayIndex > 0) { _replayIndex--; BuildBarData(GetReplayOpinions()); } }
-    private void ReplayNext()  { if (_replayIndex < _replaySnapshots.Count - 1) { _replayIndex++; BuildBarData(GetReplayOpinions()); } }
+    private void ReplayEnter()
+    {
+        // Lazy-load snapshots from _lastResult the first time the user opens the browser.
+        if (_replaySnapshots.Count == 0 && _lastResult?.Snapshots.Count > 0)
+            _replaySnapshots = _lastResult.Snapshots.ToList();
+        _replayIndex = 0;
+        _replayActive = true;
+        BuildBarData(GetReplayOpinions());
+    }
+    private void ReplayExit()    { _replayActive = false; _replaySnapshots = []; _isSnapshotReplayMode = false; UpdateBarData(); }
+    private void ReplayPrev()    { if (_replayIndex > 0) { _replayIndex--; BuildBarData(GetReplayOpinions()); } }
+    private void ReplayNext()    { if (_replayIndex < _replaySnapshots.Count - 1) { _replayIndex++; BuildBarData(GetReplayOpinions()); } }
+    private void SnapshotFirst() { _replayIndex = 0; BuildBarData(GetReplayOpinions()); }
+    private void SnapshotLast()  { _replayIndex = _replaySnapshots.Count - 1; BuildBarData(GetReplayOpinions()); }
+    private void SnapshotSeek(int index)
+    {
+        var clamped = Math.Clamp(index, 0, _replaySnapshots.Count - 1);
+        if (clamped == _replayIndex) return;
+        _replayIndex = clamped;
+        BuildBarData(GetReplayOpinions());
+    }
 
     private IEnumerable<double> GetReplayOpinions() =>
         _replaySnapshots.Count > 0
@@ -1820,10 +1894,10 @@
 
     private static string StatusBadgeClass(string status) => status switch
     {
-        "completed" => "text-bg-success",
-        "failed"    => "text-bg-danger",
-        "running"   => "text-bg-warning",
-        _           => "text-bg-secondary"
+        "completed" => "badge-pill--completed",
+        "failed"    => "badge-pill--failed",
+        "running"   => "badge-pill--running",
+        _           => ""
     };
 
     // ── Local record types ───────────────────────────────────
@@ -1831,4 +1905,13 @@
     private sealed record TimeSeriesPoint(string StepLabel, double Mean);
     private sealed record AgentSelectOption(int AgentId, string Label);
     private sealed record FilterOption(string Value, string Label);
+    private sealed record SpeedOption(int Value, string Label);
+    private static readonly List<SpeedOption> _speedOptions =
+    [
+        new(0,    "Full speed"),
+        new(100,  "Fast (100 ms)"),
+        new(300,  "Medium (300 ms)"),
+        new(1000, "Slow (1 s)"),
+        new(2000, "Very slow (2 s)"),
+    ];
 }
