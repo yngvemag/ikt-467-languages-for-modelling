@@ -272,7 +272,7 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
             _currentStep = step;
             DoOneStep(step);
 
-            if (_config.RecordEncounterHistory || _config.RecordForReplay)
+            if (_config.RecordForReplay)
                 _encounters.Add(_lastEncounter!);
 
             if (_config.RecordSnapshots && step % _config.SnapshotInterval == 0)

@@ -140,7 +140,7 @@
                             <span class="param-section-label mb-0">Influencer settings</span>
                             <span class="influencer-chip">@InfluencerSummaryText()</span>
                         </summary>
-                        <div class="param-grid-3 mt-2">
+                        <div class="param-grid-3">
                             <div class="param-field">
                                 <label>Count</label>
                                 <RadzenNumeric TValue="int" @bind-Value="_editConfig.InfluencerCount"
@@ -182,7 +182,7 @@
                             <span class="param-section-label mb-0">Advanced</span>
                             <span class="influencer-chip">@AdvancedSummaryText()</span>
                         </summary>
-                        <div class="mt-2">
+                        <div>
                             <div class="param-field mb-2">
                                 <label>Model</label>
                                 <RadzenDropDown TValue="string"
@@ -194,10 +194,6 @@
                                 <div class="toggle-item">
                                     <RadzenSwitch @bind-Value="_editConfig.RecordSnapshots" />
                                     <span>Record snapshots</span>
-                                </div>
-                                <div class="toggle-item">
-                                    <RadzenSwitch @bind-Value="_editConfig.RecordEncounterHistory" />
-                                    <span>Record encounter history</span>
                                 </div>
                                 <div class="toggle-item">
                                     <RadzenSwitch @bind-Value="_editConfig.RecordForReplay" />
@@ -1068,7 +1064,6 @@
             if (!string.IsNullOrEmpty(label)) parts.Add(label + " model");
         }
         parts.Add(_editConfig.RecordSnapshots ? "Snapshots on" : "Snapshots off");
-        if (_editConfig.RecordEncounterHistory) parts.Add("History on");
         if (_editConfig.RecordForReplay) parts.Add("Replay on");
         return string.Join(" · ", parts);
     }
@@ -1888,7 +1883,6 @@
         ClusterTolerance = src.ClusterTolerance,
         SnapshotInterval = src.SnapshotInterval,
         RecordSnapshots = src.RecordSnapshots,
-        RecordEncounterHistory = src.RecordEncounterHistory,
         RecordForReplay = src.RecordForReplay
     };
 

@@ -55,8 +55,6 @@ public sealed class ExperimentConfiguration
 
     public bool RecordSnapshots { get; set; } = true;
 
-    public bool RecordEncounterHistory { get; set; }
-
     /// <summary>
     /// When true, every encounter (interacted or not) and the initial agent states are stored
     /// in the run result so the run can later be replayed step-by-step.
