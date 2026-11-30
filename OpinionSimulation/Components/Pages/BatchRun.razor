@@ -1,0 +1,650 @@
+@page "/batch"
+@rendermode InteractiveServer
+@using System.Diagnostics
+@using System.Text.Json
+@inject IConfigurationRepository ConfigRepo
+@inject IRunLogRepository RunLogRepo
+@inject SimulationOrchestrator Orchestrator
+@inject ILogger<BatchRun> Logger
+
+<PageTitle>Batch Runner</PageTitle>
+
+<style>
+    .batch-action-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.75rem 1rem;
+        margin: 1rem 0;
+        background: var(--app-surface);
+        border: 1.5px solid var(--app-border);
+        border-radius: 0.6rem;
+    }
+    .batch-action-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+    .batch-action-count {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--app-ink);
+    }
+    .batch-action-sub {
+        font-size: 0.775rem;
+        color: var(--app-muted);
+    }
+    .batch-run-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.55rem 1.4rem;
+        background: var(--app-primary);
+        color: #fff;
+        border: none;
+        border-radius: 0.6rem;
+        font-family: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        cursor: pointer;
+        box-shadow: 0 0.3rem 0.9rem rgba(37,99,235,0.28);
+        transition: background 0.12s ease, box-shadow 0.12s ease;
+        white-space: nowrap;
+    }
+    .batch-run-btn:hover:not(:disabled) {
+        background: var(--app-primary-dark);
+        box-shadow: 0 0.4rem 1.2rem rgba(37,99,235,0.38);
+    }
+    .batch-run-btn:disabled {
+        background: #c9c4be;
+        box-shadow: none;
+        cursor: not-allowed;
+        opacity: 1;
+    }
+    .batch-cancel-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.55rem 1.4rem;
+        background: #dc2626;
+        color: #fff;
+        border: none;
+        border-radius: 0.6rem;
+        font-family: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        cursor: pointer;
+        box-shadow: 0 0.3rem 0.9rem rgba(220,38,38,0.28);
+        transition: background 0.12s ease, box-shadow 0.12s ease;
+        white-space: nowrap;
+    }
+    .batch-cancel-btn:hover {
+        background: #b91c1c;
+        box-shadow: 0 0.4rem 1.2rem rgba(220,38,38,0.38);
+    }
+    .replay-cb { accent-color: #7c3aed; }
+    .col-cb    { width: 36px; text-align: center; }
+    .col-replay { width: 60px; text-align: center; }
+    .batch-detail-card {
+        background: var(--app-surface-raised);
+        border: 2px solid #1a1a1a;
+        border-radius: var(--app-radius);
+        box-shadow: 0 0.4rem 1.6rem rgba(0,0,0,0.16);
+        margin: 1rem 0;
+        overflow: hidden;
+        position: relative;
+    }
+    .batch-detail-card::before {
+        content: "";
+        position: absolute;
+        top: 0; left: 0;
+        width: 3px; height: 100%;
+        background: var(--app-primary);
+    }
+    .batch-detail-heading {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.6rem 1rem;
+        background: #1a1a1a;
+    }
+    .batch-detail-title {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: #fff;
+        letter-spacing: -0.015em;
+        margin: 0;
+    }
+    .batch-detail-body {
+        padding: 0.75rem 1rem 0.85rem;
+    }
+    .batch-detail-section {
+        margin-top: 0.65rem;
+        padding-top: 0.65rem;
+        border-top: 1.5px solid var(--app-border);
+    }
+    .batch-detail-section:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .batch-detail-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.25rem;
+        margin-top: 0.4rem;
+    }
+    .batch-detail-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+        min-width: 6rem;
+    }
+    .batch-detail-field label {
+        font-size: 0.7rem;
+        font-weight: 500;
+        color: var(--app-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .batch-detail-field span {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--app-ink);
+    }
+    .batch-detail-field span.highlight {
+        color: var(--app-primary);
+    }
+    .batch-row-clickable { cursor: pointer; }
+    .batch-row-active td { background: #eff6ff !important; }
+</style>
+
+<div class="workspace-grid px-3 py-3">
+
+    <div class="chart-card">
+
+        <div class="chart-card-header">
+            <h2 class="chart-title">Batch Configuration Runner</h2>
+            <span class="badge-pill">Select configurations to run</span>
+        </div>
+
+        @* ── Action bar ── *@
+        @if (_isRunning)
+        {
+            <div class="batch-action-bar">
+                <div class="batch-action-summary">
+                    <span class="batch-action-count">@_completed / @_total running…</span>
+                    <span class="batch-action-sub">@_currentName</span>
+                </div>
+                <div class="d-flex align-items-center gap-3 flex-grow-1 mx-3">
+                    <div class="progress flex-grow-1" style="height:14px; border-radius:999px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated"
+                             role="progressbar"
+                             style="width:@_progressPct%; border-radius:999px;">
+                        </div>
+                    </div>
+                    <span class="batch-action-sub" style="white-space:nowrap">@_progressPct%</span>
+                </div>
+                <button class="batch-cancel-btn" @onclick="Cancel">■ Cancel</button>
+            </div>
+        }
+        else
+        {
+            <div class="batch-action-bar">
+                <div class="batch-action-summary">
+                    <span class="batch-action-count">
+                        @(_selected.Count == 0 ? "No configurations selected" : $"{_selected.Count} configuration{(_selected.Count == 1 ? "" : "s")} selected")
+                    </span>
+                    @if (_replaySelected.Count > 0)
+                    {
+                        <span class="batch-action-sub">↺ @_replaySelected.Count with full replay recording</span>
+                    }
+                    @if (_errorMessage is not null)
+                    {
+                        <span class="batch-action-sub" style="color:#dc2626">@_errorMessage</span>
+                    }
+                    else if (_completed > 0)
+                    {
+                        <span class="batch-action-sub">Last batch: @_completedOk completed, @_completedErr failed (@_batchDuration.TotalSeconds:F1 s)</span>
+                    }
+                </div>
+                <button class="batch-run-btn" @onclick="RunSelected"
+                        disabled="@(_selected.Count == 0)">
+                    ▶ Run Selected
+                </button>
+            </div>
+        }
+
+        @* ── Config detail panel ── *@
+        @if (_detailConfig is not null)
+        {
+            <div class="batch-detail-card">
+                <div class="batch-detail-heading">
+                    <h3 class="batch-detail-title">@_detailConfig.Name</h3>
+                    <span class="badge-pill" style="background:#2a2a2a; color:#9ca3af; border-color:#3a3a3a; font-size:0.65rem">readonly</span>
+                    <button @onclick="() => _detailConfig = null"
+                            style="margin-left:auto; background:none; border:none; color:#9ca3af; cursor:pointer; font-size:1rem; line-height:1; padding:0.1rem 0.3rem;"
+                            title="Close">✕</button>
+                </div>
+                <div class="batch-detail-body">
+
+                    <div class="batch-detail-section">
+                        <span class="param-section-label">Run setup</span>
+                        <div class="batch-detail-row">
+                            <div class="batch-detail-field">
+                                <label>Population</label>
+                                <span>@_detailConfig.PopulationSize.ToString("N0")</span>
+                            </div>
+                            <div class="batch-detail-field">
+                                <label>Steps</label>
+                                <span>@_detailConfig.Steps.ToString("N0")</span>
+                            </div>
+                            <div class="batch-detail-field">
+                                <label>Seed</label>
+                                <span>@(_detailConfig.Seed?.ToString() ?? "Random")</span>
+                            </div>
+                            <div class="batch-detail-field">
+                                <label>Snapshots</label>
+                                <span>@(_detailConfig.RecordSnapshots ? $"every {_detailConfig.SnapshotInterval:N0}" : "off")</span>
+                            </div>
+                            <div class="batch-detail-field">
+                                <label>Replay</label>
+                                <span>@(_detailConfig.RecordForReplay ? "on" : "off")</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="batch-detail-section">
+                        <span class="param-section-label">Model</span>
+                        <div class="batch-detail-row">
+                            <div class="batch-detail-field">
+                                <label>Confidence threshold</label>
+                                <span>@_detailConfig.ConfidenceThreshold.ToString("F3")</span>
+                            </div>
+                            <div class="batch-detail-field">
+                                <label>Convergence rate</label>
+                                <span>@_detailConfig.ConvergenceRate.ToString("F3")</span>
+                            </div>
+                            <div class="batch-detail-field">
+                                <label>Cluster tolerance</label>
+                                <span>@_detailConfig.ClusterTolerance.ToString("F3")</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (_detailConfig.InfluencerCount > 0)
+                    {
+                        <div class="batch-detail-section">
+                            <span class="param-section-label">Influencer</span>
+                            <div class="batch-detail-row">
+                                <div class="batch-detail-field">
+                                    <label>Count</label>
+                                    <span>@_detailConfig.InfluencerCount</span>
+                                </div>
+                                <div class="batch-detail-field">
+                                    <label>Target</label>
+                                    <span>@_detailConfig.InfluencerTarget.ToString("F3")</span>
+                                </div>
+                                <div class="batch-detail-field">
+                                    <label>Threshold</label>
+                                    <span>@_detailConfig.InfluencerThreshold.ToString("F3")</span>
+                                </div>
+                                <div class="batch-detail-field">
+                                    <label>Strength</label>
+                                    <span>@_detailConfig.InfluencerStrength.ToString("F3")</span>
+                                </div>
+                                <div class="batch-detail-field">
+                                    <label>Drift (resistance)</label>
+                                    <span class="@(_detailConfig.InfluencerResistance > 0 ? "highlight" : "")">
+                                        @_detailConfig.InfluencerResistance.ToString("F3")
+                                    </span>
+                                </div>
+                                <div class="batch-detail-field">
+                                    <label>Success tolerance</label>
+                                    <span>@_detailConfig.InfluencedSuccessTolerance.ToString("F3")</span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                </div>
+            </div>
+        }
+
+        @* ── Results table ── *@
+        <table class="history-table">
+            <thead>
+                <tr>
+                    <th class="col-cb" title="Include in batch run">
+                        <input type="checkbox"
+                               checked="@AllSelected"
+                               @onchange="ToggleAll"
+                               disabled="@_isRunning" />
+                    </th>
+                    <th class="col-replay" title="Record full encounter data for step-by-step replay">
+                        <span style="font-size:0.65rem; letter-spacing:0.04em">REPLAY</span>
+                    </th>
+                    <th style="width:36px">#</th>
+                    <th>Name</th>
+                    <th class="text-end">N</th>
+                    <th class="text-end">Steps</th>
+                    <th class="text-center" style="width:80px">Clusters</th>
+                    <th class="text-end" style="width:70px">Mean</th>
+                    <th class="text-end" style="width:70px">Time</th>
+                    <th class="text-center" style="width:80px">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    var id = row.Config.Id;
+                    <tr class="batch-row-clickable @(_detailConfig?.Id == id ? "batch-row-active" : "")"
+                        @onclick="() => _detailConfig = _detailConfig?.Id == id ? null : row.Config">
+                        <td class="col-cb" @onclick:stopPropagation="true">
+                            <input type="checkbox"
+                                   checked="@_selected.Contains(id)"
+                                   @onchange="@(e => ToggleRow(id, (bool)e.Value!))"
+                                   disabled="@_isRunning" />
+                        </td>
+                        <td class="col-replay" @onclick:stopPropagation="true">
+                            <input type="checkbox" class="replay-cb"
+                                   checked="@_replaySelected.Contains(id)"
+                                   @onchange="@(e => ToggleReplay(id, (bool)e.Value!))"
+                                   disabled="@_isRunning" />
+                        </td>
+                        <td style="color:var(--app-muted)">@id</td>
+                        <td>@row.Config.Name</td>
+                        <td class="text-end">@row.Config.PopulationSize.ToString("N0")</td>
+                        <td class="text-end">@row.Config.Steps.ToString("N0")</td>
+                        <td class="text-center">
+                            @(row.ClusterCount.HasValue ? row.ClusterCount.Value.ToString() : "—")
+                        </td>
+                        <td class="text-end">
+                            @(row.MeanOpinion.HasValue ? row.MeanOpinion.Value.ToString("F3") : "—")
+                        </td>
+                        <td class="text-end">
+                            @(row.Duration.HasValue ? $"{row.Duration.Value.TotalSeconds:F1}s" : "—")
+                        </td>
+                        <td class="text-center">
+                            @if (row.IsRunning)
+                            {
+                                <span class="spinner-border spinner-border-sm text-primary" role="status"
+                                      aria-label="running"></span>
+                            }
+                            else if (row.Status == BatchStatus.Completed)
+                            {
+                                <span class="badge-pill badge-pill--completed">✓</span>
+                            }
+                            else if (row.Status == BatchStatus.Failed)
+                            {
+                                <span class="badge-pill badge-pill--failed" title="@row.Error">✗</span>
+                            }
+                            else if (row.Status == BatchStatus.Cancelled)
+                            {
+                                <span class="badge-pill">—</span>
+                            }
+                            else
+                            {
+                                <span style="color:var(--app-muted)">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+    </div>
+
+</div>
+
+@code {
+
+    // ── Inner types ───────────────────────────────────────────────────────────
+
+    private enum BatchStatus { Pending, Running, Completed, Failed, Cancelled }
+
+    private sealed record BatchRow(ExperimentConfiguration Config)
+    {
+        public bool        IsRunning    { get; init; } = false;
+        public BatchStatus Status       { get; init; } = BatchStatus.Pending;
+        public int?        ClusterCount { get; init; }
+        public double?     MeanOpinion  { get; init; }
+        public TimeSpan?   Duration     { get; init; }
+        public string?     Error        { get; init; }
+    }
+
+    // Minimal DTO — avoids deserialising heavy Snapshots/Encounters lists.
+    private sealed class RunSummary
+    {
+        public int      ClusterCount      { get; init; }
+        public double   FinalMeanOpinion  { get; init; }
+        public TimeSpan Duration          { get; init; }
+    }
+
+    // ── State ─────────────────────────────────────────────────────────────────
+
+    private List<BatchRow>              _rows           = [];
+    private HashSet<int>                _selected       = [];
+    private HashSet<int>                _replaySelected = [];
+    private bool                        _isRunning;
+    private int                         _completed;
+    private int                         _completedOk;
+    private int                         _completedErr;
+    private int                         _total;
+    private int                         _progressPct;
+    private string                      _currentName    = "";
+    private string?                     _errorMessage;
+    private TimeSpan                    _batchDuration;
+    private CancellationTokenSource?    _cts;
+    private System.Threading.Timer?     _renderTimer;
+    private ExperimentConfiguration?    _detailConfig;
+
+    private bool AllSelected => _rows.Count > 0 && _selected.Count == _rows.Count;
+
+    private static readonly JsonSerializerOptions _jsonOpts =
+        new() { PropertyNameCaseInsensitive = true };
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    protected override async Task OnInitializedAsync()
+    {
+        var configs = (await ConfigRepo.GetAllAsync()).OrderBy(c => c.Id).ToList();
+
+        var history = (await RunLogRepo.GetAllRecentAsync(500)).ToList();
+        var latestByConfig = history
+            .Where(e => e.Status == "completed" && e.ResultJson is not null)
+            .GroupBy(e => e.ConfigurationId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.StartedAt).First());
+
+        _rows = configs.Select(c =>
+        {
+            if (latestByConfig.TryGetValue(c.Id, out var log))
+            {
+                try
+                {
+                    var s = JsonSerializer.Deserialize<RunSummary>(log.ResultJson!, _jsonOpts);
+                    if (s is not null)
+                        return new BatchRow(c)
+                        {
+                            Status       = BatchStatus.Completed,
+                            ClusterCount = s.ClusterCount,
+                            MeanOpinion  = s.FinalMeanOpinion,
+                            Duration     = s.Duration,
+                        };
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "Could not deserialise result for config {Id}", c.Id);
+                }
+            }
+            return new BatchRow(c);
+        }).ToList();
+    }
+
+    // ── Selection ─────────────────────────────────────────────────────────────
+
+    private void ToggleRow(int id, bool check)
+    {
+        if (check)
+            _selected.Add(id);
+        else
+        {
+            _selected.Remove(id);
+            _replaySelected.Remove(id); // can't replay what won't run
+        }
+    }
+
+    private void ToggleReplay(int id, bool check)
+    {
+        if (check)
+        {
+            _replaySelected.Add(id);
+            _selected.Add(id); // replay implies run
+        }
+        else
+            _replaySelected.Remove(id);
+    }
+
+    private void ToggleAll(ChangeEventArgs e)
+    {
+        if ((bool)e.Value!)
+            _selected = _rows.Select(r => r.Config.Id).ToHashSet();
+        else
+        {
+            _selected.Clear();
+            _replaySelected.Clear();
+        }
+    }
+
+    // ── Batch run ─────────────────────────────────────────────────────────────
+
+    private async Task RunSelected()
+    {
+        if (_isRunning || _selected.Count == 0) return;
+
+        var indices = Enumerable.Range(0, _rows.Count)
+            .Where(i => _selected.Contains(_rows[i].Config.Id))
+            .ToList();
+
+        _isRunning    = true;
+        _completed    = 0;
+        _completedOk  = 0;
+        _completedErr = 0;
+        _total        = indices.Count;
+        _progressPct  = 0;
+        _errorMessage = null;
+        _cts          = new CancellationTokenSource();
+
+        var modelName = Orchestrator.ModelNames.FirstOrDefault() ?? "";
+        var batchSw   = Stopwatch.StartNew();
+
+        // Push UI updates every 250 ms — avoids hammering SignalR with per-row renders.
+        _renderTimer = new System.Threading.Timer(
+            _ => InvokeAsync(StateHasChanged), null,
+            dueTime: 0, period: 250);
+
+        try
+        {
+            foreach (var i in indices)
+            {
+                _cts.Token.ThrowIfCancellationRequested();
+
+                var config    = _rows[i].Config;
+                var runConfig = _replaySelected.Contains(config.Id)
+                    ? CloneWithReplay(config)
+                    : config;
+
+                _currentName  = config.Name;
+                _detailConfig = runConfig;
+                _progressPct  = (int)(100.0 * _completed / _total);
+                _rows[i]      = _rows[i] with { IsRunning = true, Status = BatchStatus.Running };
+
+                var sw = Stopwatch.StartNew();
+                try
+                {
+                    var progress = new Progress<SimulationProgress>(_ => { });
+                    var result   = await Orchestrator.RunAsync(runConfig, modelName, progress, _cts.Token);
+                    sw.Stop();
+
+                    _rows[i] = new BatchRow(config)
+                    {
+                        Status       = BatchStatus.Completed,
+                        ClusterCount = result.ClusterCount,
+                        MeanOpinion  = result.FinalMeanOpinion,
+                        Duration     = sw.Elapsed,
+                    };
+                    _completedOk++;
+                }
+                catch (OperationCanceledException) { sw.Stop(); throw; }
+                catch (Exception ex)
+                {
+                    sw.Stop();
+                    Logger.LogError(ex, "Batch run failed for config {Id} ({Name})",
+                        config.Id, config.Name);
+                    _rows[i] = new BatchRow(config)
+                    {
+                        Status = BatchStatus.Failed,
+                        Error  = ex.Message,
+                    };
+                    _completedErr++;
+                }
+
+                _completed++;
+                _progressPct = (int)(100.0 * _completed / _total);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            for (int i = 0; i < _rows.Count; i++)
+                if (_rows[i].IsRunning)
+                    _rows[i] = _rows[i] with { IsRunning = false, Status = BatchStatus.Cancelled };
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Batch aborted: {ex.Message}";
+            Logger.LogError(ex, "Batch run aborted unexpectedly");
+        }
+        finally
+        {
+            batchSw.Stop();
+            _batchDuration = batchSw.Elapsed;
+            _isRunning     = false;
+            _progressPct   = _completed == _total ? 100 : _progressPct;
+            _cts?.Dispose();
+            _cts = null;
+            _renderTimer?.Dispose();
+            _renderTimer = null;
+            await InvokeAsync(StateHasChanged); // one definitive final render
+        }
+    }
+
+    private void Cancel() => _cts?.Cancel();
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>Returns a shallow copy of the config with RecordForReplay forced on.</summary>
+    private static ExperimentConfiguration CloneWithReplay(ExperimentConfiguration src) => new()
+    {
+        Id                        = src.Id,
+        Name                      = src.Name,
+        Description               = src.Description,
+        CreatedAt                 = src.CreatedAt,
+        PopulationSize            = src.PopulationSize,
+        Steps                     = src.Steps,
+        Seed                      = src.Seed,
+        ConfidenceThreshold       = src.ConfidenceThreshold,
+        ConvergenceRate           = src.ConvergenceRate,
+        InfluencerCount           = src.InfluencerCount,
+        InfluencerTarget          = src.InfluencerTarget,
+        InfluencerThreshold       = src.InfluencerThreshold,
+        InfluencerStrength        = src.InfluencerStrength,
+        InfluencerResistance      = src.InfluencerResistance,
+        ClusterTolerance          = src.ClusterTolerance,
+        SnapshotInterval          = src.SnapshotInterval,
+        RecordSnapshots           = src.RecordSnapshots,
+        RecordForReplay           = true,
+        InitialOpinions           = src.InitialOpinions,
+        ScriptedPairA             = src.ScriptedPairA,
+        ScriptedPairB             = src.ScriptedPairB,
+        InfluencedSuccessTolerance = src.InfluencedSuccessTolerance,
+    };
+}

@@ -22,6 +22,10 @@
                     {
                         <span class="fw-semibold">Snapshot replay</span>
                     }
+                    else if (_isReplayMode)
+                    {
+                        <span class="fw-semibold">Encounter replay</span>
+                    }
                     else
                     {
                         <span class="fw-semibold">History view</span>
@@ -1183,7 +1187,10 @@
             // Load the config used for this run (read-only display)
             var runConfig = await ConfigRepo.GetByIdAsync(entry.ConfigurationId);
             if (runConfig is not null)
+            {
                 _editConfig = CloneConfig(runConfig);
+                _selectedConfigId = runConfig.Id;
+            }
 
             _isHistoryView = true;
             _loadedRunEntry = entry;
@@ -1214,12 +1221,20 @@
 
             Orchestrator.ConfigureForReplay(result);
 
+            // Load the config used for this run (read-only display)
+            var replayConfig = await ConfigRepo.GetByIdAsync(entry.ConfigurationId);
+            if (replayConfig is not null)
+            {
+                _editConfig = CloneConfig(replayConfig);
+                _selectedConfigId = replayConfig.Id;
+            }
+
             _isReplayMode = true;
             _replayResult = result;
             _stepModeActive = true;
             _meetingPreviewed = false;
-            _isHistoryView = false;
-            _loadedRunEntry = null;
+            _isHistoryView = true;
+            _loadedRunEntry = entry;
             _liveOpinions = [];
             _replayActive = false;
             _lastResult = null;
@@ -1287,7 +1302,10 @@
 
             var runConfig = await ConfigRepo.GetByIdAsync(entry.ConfigurationId);
             if (runConfig is not null)
+            {
                 _editConfig = CloneConfig(runConfig);
+                _selectedConfigId = runConfig.Id;
+            }
 
             _replaySnapshots = result.Snapshots.ToList();
             _replayIndex = 0;
@@ -1493,6 +1511,23 @@
         _replayActive = false;
         _replaySnapshots = [];
         _isSnapshotReplayMode = false;
+
+        // Also fully tear down step / encounter-replay mode so controls disappear
+        if (_stepModeActive || _isReplayMode)
+        {
+            _autoRunCts?.Cancel();
+            _autoRunCts?.Dispose();
+            _autoRunCts = null;
+            _autoRunning = false;
+            _isReplayMode = false;
+            _replayResult = null;
+            _stepModeActive = false;
+            _isStepMode = false;
+            _meetingPreviewed = false;
+            _watchedAgentId = null;
+            _agentTypeFilter = "all";
+        }
+
         // Restore editable config from whatever is currently selected
         if (_selectedConfigId > 0)
         {

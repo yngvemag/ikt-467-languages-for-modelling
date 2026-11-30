@@ -645,6 +645,12 @@ details > .influencer-summary .param-section-label {
     user-select: none;
 }
 
+/* Allow expand/collapse of <details> sections in readonly mode */
+.form-locked details > summary {
+    pointer-events: auto;
+    cursor: pointer;
+}
+
 .badge-pill--history {
     background: #eff6ff;
     border-color: #93c5fd;
