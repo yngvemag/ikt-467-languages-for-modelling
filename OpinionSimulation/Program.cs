@@ -38,8 +38,10 @@ builder.Services.AddSingleton<IDbConnectionFactory>(
     new SqliteConnectionFactory($"Data Source={dbPath}"));
 
 builder.Services.AddSingleton<DatabaseInitializer>();
+builder.Services.AddSingleton<DatabaseSeeder>();
 builder.Services.AddSingleton<IConfigurationRepository, ConfigurationRepository>();
 builder.Services.AddSingleton<IRunLogRepository, RunLogRepository>();
+builder.Services.AddSingleton<IExperimentRepository, ExperimentRepository>();
 
 // ── Logging ─────────────────────────────────────────────────────
 builder.Services.AddSingleton<IRunLogger, SerilogRunLogger>();
@@ -50,13 +52,18 @@ builder.Services.AddScoped<IModelRun, DiscreteOpinionModel>();
 // ── Orchestrator — scoped ────────────────────────────────────────
 builder.Services.AddScoped<SimulationOrchestrator>();
 
+// ── Experiment runner — scoped ───────────────────────────────────
+builder.Services.AddScoped<ExperimentRunner>();
+
 var app = builder.Build();
 
-// Initialize database schema on startup
+// Initialize database schema and seed experiments on startup
 using (var scope = app.Services.CreateScope())
 {
-    var init = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
+    var init   = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
+    var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
     await init.InitializeAsync();
+    await seeder.SeedAsync();
 }
 
 app.UseMiddleware<ExceptionLoggingMiddleware>();

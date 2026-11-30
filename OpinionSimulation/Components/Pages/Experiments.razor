@@ -1,0 +1,760 @@
+@page "/experiments"
+@rendermode InteractiveServer
+@using OpinionSimulation.Data
+@using OpinionSimulation.Models
+@using OpinionSimulation.Services
+@using System.Globalization
+@inject IConfigurationRepository ConfigRepo
+@inject IExperimentRepository ExperimentRepo
+@inject ExperimentRunner Runner
+
+<PageTitle>Experiments — OpinionSim</PageTitle>
+
+<div class="workspace-grid row g-0 align-items-start">
+
+    @* ── LEFT: SETUP PANEL ── *@
+    <aside class="col-12 col-xl-4 pe-xl-4 pb-4 pb-xl-0">
+        <div class="config-card">
+
+            <div class="panel-heading">
+                <h2 class="panel-title">Experiment setup</h2>
+                @if (_editing)
+                {
+                    <button class="btn btn-link btn-sm p-0 ms-auto" style="color: var(--app-primary)"
+                            @onclick="ResetForm">New</button>
+                }
+            </div>
+
+            @* ── Definition ── *@
+            <div class="param-section">
+                <span class="param-section-label">Definition</span>
+                <div class="param-field mt-2 mb-2">
+                    <label>Name</label>
+                    <input class="form-control form-control-sm" @bind="_def.Name" placeholder="e.g. baseline thresholds" />
+                </div>
+                <div class="param-grid">
+                    <div class="param-field">
+                        <label>Purpose</label>
+                        <select class="form-select form-select-sm" @bind="_def.Purpose">
+                            <option value="@ExperimentPurpose.Explore">Explore</option>
+                            <option value="@ExperimentPurpose.Correctness">Correctness</option>
+                        </select>
+                    </div>
+                    <div class="param-field">
+                        <label>Repeat count</label>
+                        <input class="form-control form-control-sm" type="number" min="1" max="1000"
+                               @bind="_def.RepeatCount" />
+                    </div>
+                </div>
+            </div>
+
+            @* ── Seeds ── *@
+            <div class="param-section">
+                <span class="param-section-label">Seeds</span>
+                <div class="param-grid mt-2">
+                    <div class="param-field">
+                        <label>Strategy</label>
+                        <select class="form-select form-select-sm" @bind="_def.SeedStrategy">
+                            <option value="@SeedStrategy.Distinct">Distinct (BaseSeed + i)</option>
+                            <option value="@SeedStrategy.Fixed">Fixed (same seed)</option>
+                        </select>
+                    </div>
+                    <div class="param-field">
+                        <label>Base seed</label>
+                        <input class="form-control form-control-sm" type="number" @bind="_def.BaseSeed" />
+                    </div>
+                </div>
+            </div>
+
+            @* ── Add variant ── *@
+            <div class="param-section">
+                <span class="param-section-label">Add variant</span>
+                <div class="param-grid mt-2 mb-2">
+                    <div class="param-field">
+                        <label>Variant name</label>
+                        <input class="form-control form-control-sm" placeholder="baseline"
+                               @bind="_newVariantName" />
+                    </div>
+                    <div class="param-field">
+                        <label>Configuration</label>
+                        <select class="form-select form-select-sm" @bind="_selectedConfigId">
+                            <option value="0">— select —</option>
+                            @foreach (var c in _allConfigs)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @if (_def.Purpose == ExperimentPurpose.Correctness)
+                {
+                    <div class="param-field mb-2">
+                        <label>
+                            Expected opinions
+                            <span style="color: var(--app-muted); font-weight: 400"> — format: 0=0.236, 1=0.284</span>
+                        </label>
+                        <input class="form-control form-control-sm font-monospace"
+                               placeholder="0=0.236, 1=0.284, 2=0.84"
+                               @bind="_expectedOpinionsText" />
+                    </div>
+                    <div class="param-field mb-2">
+                        <label>Expected interaction</label>
+                        <select class="form-select form-select-sm" @bind="_expectedInteractionText">
+                            <option value="">— any —</option>
+                            <option value="true">true</option>
+                            <option value="false">false</option>
+                        </select>
+                    </div>
+                }
+
+                <button class="btn btn-sm btn-outline-secondary w-100 mt-1"
+                        @onclick="AddVariant"
+                        disabled="@(_selectedConfigId == 0 || _allConfigs.Count == 0)">
+                    + Add variant
+                </button>
+            </div>
+
+            @* ── Variants list ── *@
+            @if (_def.Variants.Count > 0)
+            {
+                <div class="param-section">
+                    <span class="param-section-label">Variants (@_def.Variants.Count)</span>
+                    <table class="history-table mt-2">
+                        <thead>
+                            <tr>
+                                <th>Variant</th>
+                                <th>Config</th>
+                                <th style="width:1.5rem"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var v in _def.Variants)
+                            {
+                                <tr>
+                                    <td>
+                                        @v.VariantName
+                                        @if (v.ExpectedOpinions?.Count > 0)
+                                        {
+                                            <span class="badge-pill ms-1">expect</span>
+                                        }
+                                    </td>
+                                    <td style="color:var(--app-muted)">@v.Configuration.Name</td>
+                                    <td>
+                                        <button class="history-action-btn" style="color: #dc2626"
+                                                @onclick="() => RemoveVariant(v)" title="Remove">✕</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @* ── Validation + actions ── *@
+            @if (!string.IsNullOrEmpty(_formError))
+            {
+                <p class="validation-message mt-2">@_formError</p>
+            }
+
+            <div class="action-bar">
+                <div class="action-bar-right">
+                    <button class="btn btn-sm btn-outline-secondary"
+                            @onclick="SaveExperiment"
+                            disabled="@(_def.Variants.Count == 0 || string.IsNullOrWhiteSpace(_def.Name))">
+                        Save
+                    </button>
+                    <button class="btn btn-sm btn-primary"
+                            @onclick="RunExperiment"
+                            disabled="@(_running || _def.Variants.Count == 0 || string.IsNullOrWhiteSpace(_def.Name))">
+                        @(_running ? "Running…" : "Run experiment")
+                    </button>
+                </div>
+            </div>
+
+            @* ── Saved experiments ── *@
+            <div class="param-section">
+                <span class="param-section-label">Saved experiments (@_allExperiments.Count)</span>
+
+                @if (_allExperiments.Count == 0)
+                {
+                    <p class="mt-2 mb-0" style="font-size: 0.8rem; color: var(--app-muted)">
+                        No experiments saved yet.
+                    </p>
+                }
+                else
+                {
+                    <table class="history-table mt-2">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Purpose</th>
+                                <th style="width:4.5rem">×rep</th>
+                                <th style="width:5rem"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var exp in _allExperiments)
+                            {
+                                <tr>
+                                    <td>@exp.Name</td>
+                                    <td>
+                                        <span class="badge-pill @(exp.Purpose == ExperimentPurpose.Correctness ? "badge-pill--history" : "")">
+                                            @exp.Purpose
+                                        </span>
+                                    </td>
+                                    <td style="color:var(--app-muted)">@exp.RepeatCount</td>
+                                    <td>
+                                        <button class="history-action-btn history-action-btn--load"
+                                                @onclick="() => LoadExperiment(exp)">Edit</button>
+                                        <button class="history-action-btn history-action-btn--replay"
+                                                @onclick="() => RunSaved(exp)">Run</button>
+                                        @if (_experimentIdsWithRuns.Contains(exp.Id))
+                                        {
+                                            <button class="history-action-btn"
+                                                    style="color: var(--app-primary)"
+                                                    @onclick="() => LoadResult(exp)"
+                                                    title="Load latest saved result">Results</button>
+                                        }
+                                        <button class="history-action-btn" style="color:#dc2626"
+                                                @onclick="() => DeleteExperiment(exp.Id)">✕</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+
+        </div>
+    </aside>
+
+    @* ── RIGHT: RESULTS PANEL ── *@
+    <section class="col-12 col-xl-8">
+
+        @if (_running)
+        {
+            <div class="chart-card mb-4">
+                <div class="chart-card-header">
+                    <h3 class="chart-title">Running…</h3>
+                </div>
+                <div class="d-flex align-items-center gap-3 mt-3 mb-2" style="padding: 0.25rem 0">
+                    <div class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></div>
+                    <span style="font-size: 0.85rem; color: var(--app-muted)">@_progressMessage</span>
+                </div>
+            </div>
+        }
+
+        @if (_result == null && !_running)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">⚗️</div>
+                <div class="empty-state-text">Configure an experiment on the left and click <strong>Run experiment</strong>.</div>
+            </div>
+        }
+
+        @if (_result != null)
+        {
+            @* ── History banner ── *@
+            @if (_loadedFromHistory)
+            {
+                <div class="d-flex align-items-center gap-2 mb-3 px-3 py-2"
+                     style="background:var(--app-surface);border:1px solid var(--app-border);border-radius:6px;font-size:0.82rem;">
+                    <span style="color:var(--app-muted)">📂</span>
+                    <span style="color:var(--app-muted)">
+                        Viewing saved results for <strong style="color:var(--app-text)">@_result.ExperimentName</strong>
+                        — ran @_result.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                    </span>
+                    <button class="btn btn-link btn-sm p-0 ms-auto" style="color:var(--app-primary)"
+                            @onclick="ClearHistory">Clear</button>
+                </div>
+            }
+
+            @* ── Metric row ── *@
+            <div class="metric-row mb-4">
+                <div class="metric-card">
+                    <span class="metric-label">Variants</span>
+                    <strong>@_result.VariantResults.Count</strong>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Total runs</span>
+                    <strong>@_result.VariantResults.Sum(v => v.RunCount)</strong>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Assertions</span>
+                    @if (_result.Purpose == ExperimentPurpose.Correctness)
+                    {
+                        <strong style="color: @(_result.AssertionsPassed ? "#16a34a" : "#dc2626")">
+                            @(_result.AssertionsPassed ? "Passed" : "Failed")
+                        </strong>
+                    }
+                    else
+                    {
+                        <strong class="metric-empty">N/A</strong>
+                    }
+                </div>
+                <div class="metric-card">
+                    <span class="metric-label">Duration</span>
+                    <strong>@_result.Duration.TotalSeconds.ToString("F1") s</strong>
+                </div>
+            </div>
+
+            @* ── Correctness assertions ── *@
+            @if (_result.Purpose == ExperimentPurpose.Correctness)
+            {
+                @if (_result.AssertionsPassed)
+                {
+                    <div class="assertion-pass mb-4">
+                        <span>✓</span>
+                        <span>All assertions passed — model output matches expected values.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="assertion-fail mb-4">
+                        <div class="assertion-fail-header">
+                            <span>✗</span>
+                            <span>@_result.AssertionFailures.Count assertion@(_result.AssertionFailures.Count == 1 ? "" : "s") failed</span>
+                        </div>
+                        @foreach (var f in _result.AssertionFailures)
+                        {
+                            <div class="assertion-fail-item">[@f.VariantName] @f.Message</div>
+                        }
+                    </div>
+                }
+            }
+
+            @* ── Variant results table ── *@
+            <div class="chart-card mb-4">
+                <div class="chart-card-header">
+                    <h3 class="chart-title">Variant results</h3>
+                    <span class="badge-pill">compare @(_result.Purpose == ExperimentPurpose.Correctness ? "exact" : "distributions")</span>
+                </div>
+                <div style="overflow-x: auto">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Variant</th>
+                                <th>Runs</th>
+                                <th>Mean opinion</th>
+                                <th>Std dev</th>
+                                <th>Min / Max</th>
+                                <th>Avg clusters</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var v in _result.VariantResults)
+                            {
+                                <tr>
+                                    <td><strong>@v.VariantName</strong></td>
+                                    <td>@v.RunCount</td>
+                                    <td>@v.MeanOfMeans.ToString("F4")</td>
+                                    <td style="color: var(--app-muted)">@v.StdDevOfMeans.ToString("F4")</td>
+                                    <td style="color: var(--app-muted)">
+                                        @v.MinMean.ToString("F3") / @v.MaxMean.ToString("F3")
+                                    </td>
+                                    <td>@v.MeanClusterCount.ToString("F1")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            @* ── Opinion clustering per variant ── *@
+            @foreach (var v in _result.VariantResults)
+            {
+                <div class="chart-card mb-3">
+                    <div class="chart-card-header">
+                        <h3 class="chart-title">Opinion clustering — @v.VariantName</h3>
+                        <span class="badge-pill">
+                            @v.RunCount run@(v.RunCount == 1 ? "" : "s")
+                            &nbsp;·&nbsp;
+                            @(v.MeanClusterCount.ToString("F1")) avg clusters
+                        </span>
+                    </div>
+
+                    @* 1. Aggregate distribution histogram (all runs pooled) *@
+                    @if (v.FinalOpinionsPerRun.Count > 0)
+                    {
+                        <p class="viz-label">Opinion distribution — all runs pooled</p>
+                        <div style="display:flex;align-items:flex-end;height:80px;border-bottom:1px solid var(--app-border);gap:0;overflow:hidden;margin-bottom:3px;">
+                            @foreach (var (pct, hColor) in BuildHistogram(v.FinalOpinionsPerRun))
+                            {
+                                <div style="flex:1;min-width:1px;height:@(pct.ToString("F1", CultureInfo.InvariantCulture))%;background:@hColor;"></div>
+                            }
+                        </div>
+                        <div style="display:flex;justify-content:space-between;margin-bottom:0.9rem;">
+                            <small style="font-size:0.7rem;color:var(--app-muted)">0.0</small>
+                            <small style="font-size:0.7rem;color:var(--app-muted)">0.5</small>
+                            <small style="font-size:0.7rem;color:var(--app-muted)">1.0</small>
+                        </div>
+                    }
+                    else if (v.PopulationSize > 500)
+                    {
+                        <p class="viz-label">Opinion distribution</p>
+                        <p style="font-size:0.8rem;color:var(--app-muted);margin:0 0 0.9rem">
+                            Population &gt; 500 — histogram not stored to limit memory.
+                        </p>
+                    }
+
+                    @* 2. Per-run cluster map — one horizontal strip per run *@
+                    @if (v.ClustersPerRun.Count > 0)
+                    {
+                        <p class="viz-label">Per-run cluster map — @v.ClustersPerRun.Count run@(v.ClustersPerRun.Count == 1 ? "" : "s")</p>
+                        @BuildClusterMap(v)
+                    }
+
+                    @* 3. Aggregate cluster density — all cluster centres across all runs *@
+                    @if (v.ClustersPerRun.Any(r => r.Count > 0))
+                    {
+                        <p class="viz-label" style="margin-top:0.9rem">Cluster positions across all runs</p>
+                        @BuildClusterDensity(v)
+                    }
+
+                </div>
+            }
+        }
+
+    </section>
+</div>
+
+@code {
+    private ExperimentDefinition _def = new();
+    private List<ExperimentConfiguration> _allConfigs = [];
+    private List<ExperimentDefinition> _allExperiments = [];
+
+    private int    _selectedConfigId        = 0;
+    private string _newVariantName          = "baseline";
+    private string _expectedOpinionsText    = "";
+    private string _expectedInteractionText = "";
+    private string _formError               = "";
+
+    private bool              _running            = false;
+    private string            _progressMessage    = "";
+    private ExperimentResult? _result;
+    private bool              _editing            = false;
+    private bool              _loadedFromHistory  = false;
+    private IReadOnlySet<int> _experimentIdsWithRuns = new HashSet<int>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allConfigs            = (await ConfigRepo.GetAllAsync()).ToList();
+        _allExperiments        = (await ExperimentRepo.GetAllAsync()).ToList();
+        _experimentIdsWithRuns = await ExperimentRepo.GetExperimentIdsWithResultsAsync();
+    }
+
+    private async Task RefreshRunIndex()
+    {
+        _experimentIdsWithRuns = await ExperimentRepo.GetExperimentIdsWithResultsAsync();
+    }
+
+    private void AddVariant()
+    {
+        _formError = "";
+        var config = _allConfigs.FirstOrDefault(c => c.Id == _selectedConfigId);
+        if (config is null) { _formError = "Select a configuration first."; return; }
+
+        var variant = new ExperimentVariant
+        {
+            VariantName   = string.IsNullOrWhiteSpace(_newVariantName) ? "baseline" : _newVariantName.Trim(),
+            Configuration = CloneConfig(config)
+        };
+
+        if (_def.Purpose == ExperimentPurpose.Correctness)
+        {
+            variant.ExpectedOpinions = ParseExpectedOpinions(_expectedOpinionsText);
+            if (!string.IsNullOrWhiteSpace(_expectedInteractionText) &&
+                bool.TryParse(_expectedInteractionText, out bool ei))
+                variant.ExpectedInteraction = ei;
+        }
+
+        _def.Variants.Add(variant);
+        _newVariantName          = "baseline";
+        _expectedOpinionsText    = "";
+        _expectedInteractionText = "";
+    }
+
+    private void RemoveVariant(ExperimentVariant v) => _def.Variants.Remove(v);
+
+    private async Task SaveExperiment()
+    {
+        _formError = "";
+        if (string.IsNullOrWhiteSpace(_def.Name))  { _formError = "Name is required.";           return; }
+        if (_def.Variants.Count == 0)              { _formError = "Add at least one variant.";   return; }
+
+        await ExperimentRepo.SaveAsync(_def);
+        _editing = _def.Id > 0;
+        _allExperiments = (await ExperimentRepo.GetAllAsync()).ToList();
+    }
+
+    private async Task RunExperiment()
+    {
+        _running           = true;
+        _result            = null;
+        _loadedFromHistory = false;
+        _formError         = "";
+        await InvokeAsync(StateHasChanged);
+
+        var progress = new Progress<string>(msg =>
+        {
+            _progressMessage = msg;
+            InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            _result = await Runner.RunAsync(_def, progress);
+            if (_def.Id > 0)
+            {
+                await ExperimentRepo.SaveRunResultAsync(_def.Id, _result);
+                await RefreshRunIndex();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            _formError = "Run was cancelled.";
+        }
+        catch (Exception ex)
+        {
+            _formError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            _running = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RunSaved(ExperimentDefinition exp)
+    {
+        _def     = exp;
+        _editing = true;
+        _result  = null;
+        await RunExperiment();
+    }
+
+    private void LoadExperiment(ExperimentDefinition exp)
+    {
+        _def     = exp;
+        _editing = true;
+        _result  = null;
+    }
+
+    private async Task DeleteExperiment(int id)
+    {
+        await ExperimentRepo.DeleteAsync(id);
+        _allExperiments = (await ExperimentRepo.GetAllAsync()).ToList();
+        await RefreshRunIndex();
+        if (_def.Id == id) ResetForm();
+    }
+
+    private async Task LoadResult(ExperimentDefinition exp)
+    {
+        _formError         = "";
+        _result            = null;        // always clear first so stale data never shows
+        _loadedFromHistory = false;
+        var saved = await ExperimentRepo.GetLatestRunResultAsync(exp.Id);
+        if (saved is null)
+        {
+            _formError = $"No saved results found for \"{exp.Name}\". Run the experiment first.";
+            return;
+        }
+        _result            = saved;
+        _loadedFromHistory = true;
+    }
+
+    private void ClearHistory()
+    {
+        _result            = null;
+        _loadedFromHistory = false;
+    }
+
+    private void ResetForm()
+    {
+        _def               = new ExperimentDefinition();
+        _editing           = false;
+        _result            = null;
+        _loadedFromHistory = false;
+        _formError         = "";
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────
+
+    private static Dictionary<int, double>? ParseExpectedOpinions(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var dict = new Dictionary<int, double>();
+        foreach (var part in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Trim().Split('=');
+            if (kv.Length == 2 &&
+                int.TryParse(kv[0].Trim(), out int idx) &&
+                double.TryParse(kv[1].Trim(),
+                    System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture, out double val))
+            {
+                dict[idx] = val;
+            }
+        }
+        return dict.Count > 0 ? dict : null;
+    }
+
+    private static ExperimentConfiguration CloneConfig(ExperimentConfiguration c) => new()
+    {
+        Name                       = c.Name,
+        Description                = c.Description,
+        CreatedAt                  = c.CreatedAt,
+        PopulationSize             = c.PopulationSize,
+        Steps                      = c.Steps,
+        Seed                       = c.Seed,
+        ConfidenceThreshold        = c.ConfidenceThreshold,
+        ConvergenceRate            = c.ConvergenceRate,
+        InfluencerCount            = c.InfluencerCount,
+        InfluencerTarget           = c.InfluencerTarget,
+        InfluencerThreshold        = c.InfluencerThreshold,
+        InfluencerStrength         = c.InfluencerStrength,
+        InfluencerResistance       = c.InfluencerResistance,
+        ClusterTolerance           = c.ClusterTolerance,
+        SnapshotInterval           = c.SnapshotInterval,
+        RecordSnapshots            = c.RecordSnapshots,
+        RecordForReplay            = c.RecordForReplay,
+        InitialOpinions            = c.InitialOpinions,
+        ScriptedPairA              = c.ScriptedPairA,
+        ScriptedPairB              = c.ScriptedPairB,
+        InfluencedSuccessTolerance = c.InfluencedSuccessTolerance
+    };
+
+    // Maps opinion 0–1 to a blue→red gradient
+    private static string MeanColor(double m)
+    {
+        int r = (int)(m * 220);
+        int b = (int)((1 - m) * 220);
+        return $"rgb({r},70,{b})";
+    }
+
+    // ── Clustering visualisation helpers ─────────────────────────────
+
+    /// <summary>
+    /// Builds a 50-bin histogram from all final opinions across all runs.
+    /// Returns (bar height %, bar color) per bin.
+    /// </summary>
+    private static List<(double pct, string color)> BuildHistogram(List<List<double>> opinionsPerRun)
+    {
+        const int bins = 50;
+        var counts = new int[bins];
+        foreach (var run in opinionsPerRun)
+            foreach (var op in run)
+                counts[Math.Clamp((int)(op * bins), 0, bins - 1)]++;
+        int max = counts.Max();
+        if (max == 0) return [];
+        var result = new List<(double, string)>(bins);
+        for (int i = 0; i < bins; i++)
+            result.Add((counts[i] * 100.0 / max, MeanColor((i + 0.5) / bins)));
+        return result;
+    }
+
+    /// <summary>
+    /// Groups all cluster centres (from all runs) by proximity and returns
+    /// (mean centre, relative frequency 0–1) per meta-cluster.
+    /// </summary>
+    private static List<(double center, double freq)> MetaClusters(
+        List<List<OpinionCluster>> perRun, double tol = 0.08)
+    {
+        var pts = perRun.SelectMany(r => r).OrderBy(c => c.Center).ToList();
+        if (pts.Count == 0) return [];
+        var groups = new List<List<double>>();
+        var grp = new List<double> { pts[0].Center };
+        for (int i = 1; i < pts.Count; i++)
+        {
+            if (pts[i].Center - pts[i - 1].Center > tol) { groups.Add(grp); grp = []; }
+            grp.Add(pts[i].Center);
+        }
+        groups.Add(grp);
+        int maxN = groups.Max(g => g.Count);
+        return groups.Select(g => (g.Average(), (double)g.Count / maxN)).ToList();
+    }
+
+    /// <summary>
+    /// One horizontal strip per run. Each cluster is a colored block whose
+    /// x-position = cluster.Center and width ∝ cluster.Size / PopulationSize.
+    /// </summary>
+    private static MarkupString BuildClusterMap(VariantResult v)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<div style=\"display:flex;flex-direction:column;gap:2px;margin-bottom:0.9rem;\">");
+        for (int ri = 0; ri < v.ClustersPerRun.Count; ri++)
+        {
+            sb.Append("<div style=\"position:relative;height:9px;background:#f0f0f0;border-radius:2px;overflow:hidden;\">");
+            foreach (var c in v.ClustersPerRun[ri])
+            {
+                double wPct = v.PopulationSize > 0
+                    ? Math.Max(c.Size * 100.0 / v.PopulationSize, 1.0) : 2.0;
+                double lPct = Math.Clamp(c.Center * 100.0 - wPct / 2.0, 0.0, 100.0 - wPct);
+                sb.Append($"<div style=\"position:absolute;top:0;" +
+                          $"left:{lPct.ToString("F1", CultureInfo.InvariantCulture)}%;" +
+                          $"width:{wPct.ToString("F1", CultureInfo.InvariantCulture)}%;" +
+                          $"height:100%;background:{MeanColor(c.Center)};\"></div>");
+            }
+            sb.Append("</div>");
+        }
+        sb.Append("</div>");
+        return new MarkupString(sb.ToString());
+    }
+
+    /// <summary>
+    /// Two-layer density chart:
+    ///   layer 1 — semi-transparent dots for every cluster across all runs (size ∝ cluster size)
+    ///   layer 2 — solid square markers for meta-cluster mean positions (size ∝ frequency)
+    /// </summary>
+    private static MarkupString BuildClusterDensity(VariantResult v)
+    {
+        var all = v.ClustersPerRun.SelectMany(r => r).ToList();
+        int maxSz = all.Count > 0 ? all.Max(c => c.Size) : 1;
+        var meta = MetaClusters(v.ClustersPerRun);
+        var sb = new System.Text.StringBuilder();
+
+        // layer 1: individual cluster dots
+        sb.Append("<div style=\"position:relative;height:36px;overflow:hidden;margin-bottom:4px;\">");
+        foreach (var c in all)
+        {
+            double sz = Math.Clamp(4.0 + c.Size * 12.0 / maxSz, 4.0, 18.0);
+            double lPct = c.Center * 100.0;
+            double top = (36.0 - sz) / 2.0;
+            sb.Append($"<div style=\"position:absolute;" +
+                      $"left:calc({lPct.ToString("F1", CultureInfo.InvariantCulture)}% - {(sz / 2).ToString("F1", CultureInfo.InvariantCulture)}px);" +
+                      $"top:{top.ToString("F1", CultureInfo.InvariantCulture)}px;" +
+                      $"width:{sz.ToString("F1", CultureInfo.InvariantCulture)}px;height:{sz.ToString("F1", CultureInfo.InvariantCulture)}px;" +
+                      $"background:{MeanColor(c.Center)};border-radius:50%;opacity:0.5;\"></div>");
+        }
+        sb.Append("</div>");
+
+        // layer 2: mean cluster markers (squares, one per meta-cluster)
+        if (meta.Count > 0)
+        {
+            sb.Append("<div style=\"font-size:0.68rem;color:var(--app-muted);margin-bottom:2px;\">Mean clusters</div>");
+            sb.Append("<div style=\"position:relative;height:16px;border-bottom:1px solid var(--app-border);margin-bottom:3px;overflow:hidden;\">");
+            foreach (var (center, freq) in meta)
+            {
+                double sz = Math.Clamp(6.0 + freq * 12.0, 6.0, 18.0);
+                double lPct = center * 100.0;
+                double top = (16.0 - sz) / 2.0;
+                sb.Append($"<div style=\"position:absolute;" +
+                          $"left:calc({lPct.ToString("F1", CultureInfo.InvariantCulture)}% - {(sz / 2).ToString("F1", CultureInfo.InvariantCulture)}px);" +
+                          $"top:{top.ToString("F1", CultureInfo.InvariantCulture)}px;" +
+                          $"width:{sz.ToString("F1", CultureInfo.InvariantCulture)}px;height:{sz.ToString("F1", CultureInfo.InvariantCulture)}px;" +
+                          $"background:{MeanColor(center)};border-radius:2px;\"></div>");
+            }
+            sb.Append("</div>");
+        }
+
+        // axis labels
+        sb.Append("<div style=\"display:flex;justify-content:space-between;margin-bottom:0.9rem;\">" +
+                  "<small style=\"font-size:0.7rem;color:var(--app-muted)\">0.0</small>" +
+                  "<small style=\"font-size:0.7rem;color:var(--app-muted)\">0.5</small>" +
+                  "<small style=\"font-size:0.7rem;color:var(--app-muted)\">1.0</small>" +
+                  "</div>");
+
+        return new MarkupString(sb.ToString());
+    }
+}

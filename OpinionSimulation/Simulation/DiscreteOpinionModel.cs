@@ -79,6 +79,14 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         var agents = _population.Agents;
         int n = agents.Count;
 
+        if (_config.ScriptedPairA.HasValue && _config.ScriptedPairB.HasValue)
+        {
+            _pendingA = agents[_config.ScriptedPairA.Value];
+            _pendingB = agents[_config.ScriptedPairB.Value];
+            _pendingOutcome = ComputeMeetingOutcome(_pendingA, _pendingB);
+            return Task.CompletedTask;
+        }
+
         if (watchedAgentId.HasValue)
         {
             int wi = agents.FindIndex(a => a.Id == watchedAgentId.Value);
@@ -211,8 +219,9 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         {
             if (Math.Abs(opA - opB) < _config.ConfidenceThreshold)
             {
-                newA = Clamp(opA + _config.ConvergenceRate * (opB - opA));
-                newB = Clamp(opB + _config.ConvergenceRate * (opA - opB));
+                // Susceptibility scales each agent's step size (doc 03/05 formula)
+                newA = Clamp(opA + _config.ConvergenceRate * a.Susceptibility * (opB - opA));
+                newB = Clamp(opB + _config.ConvergenceRate * b.Susceptibility * (opA - opB));
                 interacted = true;
             }
         }
@@ -321,12 +330,20 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
         var agents = _population.Agents;
         int n = agents.Count;
 
-        int i = _rng.Next(n);
-        int j;
-        do { j = _rng.Next(n); } while (j == i);
-
-        var a = agents[i];
-        var b = agents[j];
+        Agent a, b;
+        if (_config.ScriptedPairA.HasValue && _config.ScriptedPairB.HasValue)
+        {
+            a = agents[_config.ScriptedPairA.Value];
+            b = agents[_config.ScriptedPairB.Value];
+        }
+        else
+        {
+            int i = _rng.Next(n);
+            int j;
+            do { j = _rng.Next(n); } while (j == i);
+            a = agents[i];
+            b = agents[j];
+        }
 
         var opA = a.Opinion;
         var opB = b.Opinion;
@@ -335,11 +352,11 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
 
         if (!a.IsInfluencer && !b.IsInfluencer)
         {
-            // Ordinary pair — Deffuant rule
+            // Ordinary pair — Deffuant rule (susceptibility scales each agent's step size)
             if (Math.Abs(opA - opB) < _config.ConfidenceThreshold)
             {
-                a.Opinion = Clamp(opA + _config.ConvergenceRate * (opB - opA));
-                b.Opinion = Clamp(opB + _config.ConvergenceRate * (opA - opB));
+                a.Opinion = Clamp(opA + _config.ConvergenceRate * a.Susceptibility * (opB - opA));
+                b.Opinion = Clamp(opB + _config.ConvergenceRate * b.Susceptibility * (opA - opB));
                 interacted = true;
             }
         }
@@ -386,7 +403,7 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
 
         int influenced = agents
             .Where(a => !a.IsInfluencer)
-            .Count(a => Math.Abs(a.Opinion - _config.InfluencerTarget) < _config.InfluencerThreshold);
+            .Count(a => Math.Abs(a.Opinion - _config.InfluencerTarget) < _config.InfluencedSuccessTolerance);
 
         var finalOpinions = agents.Select(a => a.Opinion).ToList();
 
@@ -419,7 +436,9 @@ public sealed class DiscreteOpinionModel : IModelRun, ISteppable
             pop.Agents.Add(new Agent
             {
                 Id = i,
-                Opinion = rng.NextDouble(),
+                Opinion = (config.InitialOpinions != null && i < config.InitialOpinions.Count)
+                    ? config.InitialOpinions[i]
+                    : rng.NextDouble(),
                 Susceptibility = 1.0
             });
         }

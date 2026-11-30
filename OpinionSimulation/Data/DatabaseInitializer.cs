@@ -29,6 +29,31 @@ public sealed class DatabaseInitializer(IDbConnectionFactory dbFactory)
             """;
         await cmd.ExecuteNonQueryAsync();
 
+        // ── Experiment language tables ────────────────────────────
+        await using var expCmd = conn.CreateCommand();
+        expCmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS Experiments (
+                Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name         TEXT    NOT NULL,
+                Purpose      TEXT    NOT NULL,
+                RepeatCount  INTEGER NOT NULL DEFAULT 1,
+                SeedStrategy TEXT    NOT NULL DEFAULT 'Distinct',
+                BaseSeed     INTEGER NOT NULL DEFAULT 1000,
+                CreatedAt    TEXT    NOT NULL,
+                DefinitionJson TEXT  NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ExperimentRuns (
+                Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                ExperimentId INTEGER NOT NULL REFERENCES Experiments(Id),
+                StartedAt    TEXT    NOT NULL,
+                FinishedAt   TEXT,
+                Status       TEXT    NOT NULL DEFAULT 'running',
+                ResultJson   TEXT
+            );
+            """;
+        await expCmd.ExecuteNonQueryAsync();
+
         // Migrations: add binary blob columns if not present (safe to run repeatedly).
         await AddColumnIfMissingAsync(conn, "RunLogs", "EncountersBlob", "BLOB");
         await AddColumnIfMissingAsync(conn, "RunLogs", "SnapshotsBlob",  "BLOB");

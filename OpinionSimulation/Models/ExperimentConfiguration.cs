@@ -61,4 +61,31 @@ public sealed class ExperimentConfiguration
     /// Log files for replay-enabled runs are prefixed with "replay_" for easy identification.
     /// </summary>
     public bool RecordForReplay { get; set; }
+
+    // ── Experiment language support ──
+
+    /// <summary>
+    /// Explicit initial opinions for ordinary agents (index 0 … PopulationSize-InfluencerCount-1).
+    /// When null, opinions are drawn from the seeded RNG.
+    /// Corresponds to: initial explicit { A:0.20, B:0.32, … }
+    /// </summary>
+    public List<double>? InitialOpinions { get; set; }
+
+    /// <summary>
+    /// Forces a specific agent pair for every step (0-based population index).
+    /// When null, pairs are chosen at random.
+    /// Corresponds to: pairs scripted(A, B)
+    /// </summary>
+    public int? ScriptedPairA { get; set; }
+
+    /// <inheritdoc cref="ScriptedPairA"/>
+    public int? ScriptedPairB { get; set; }
+
+    /// <summary>
+    /// Distance from InfluencerTarget within which an ordinary agent is counted as "influenced"
+    /// in the final result. Distinct from InfluencerThreshold (which governs interaction range).
+    /// Corresponds to: targetTolerance in the domain model.
+    /// </summary>
+    [Range(0.0, 1.0)]
+    public double InfluencedSuccessTolerance { get; set; } = 0.10;
 }

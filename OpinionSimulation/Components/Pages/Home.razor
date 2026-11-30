@@ -827,6 +827,7 @@
     private string _status = "Ready";
     private string? _errorMessage;
     private CancellationTokenSource? _cts;
+    private int _runGeneration;
 
     private int _distributionBins = 10;
     private bool _showDotPlot = true;
@@ -987,22 +988,24 @@
 
         try
         {
+            int thisGen = ++_runGeneration;
             var progress = new Progress<SimulationProgress>(p =>
             {
-                _ = InvokeAsync(() =>
+                // Progress<T> already marshals to the Blazor SynchronizationContext captured at
+                // construction; no inner InvokeAsync needed. The generation check discards
+                // callbacks that arrive after this run has ended (e.g. still queued when run 2 starts).
+                if (_runGeneration != thisGen) return;
+                _progressPercent = (int)(100.0 * p.Step / p.TotalSteps);
+                _clusterCount = p.ClusterCount;
+                _meanOpinion = p.MeanOpinion;
+                // Create a new list so Radzen's chart detects the reference change and re-renders
+                _timeSeriesData = [.._timeSeriesData, new(p.Step.ToString(), p.MeanOpinion)];
+                if (p.Opinions is not null)
                 {
-                    _progressPercent = (int)(100.0 * p.Step / p.TotalSteps);
-                    _clusterCount = p.ClusterCount;
-                    _meanOpinion = p.MeanOpinion;
-                    // Create a new list so Radzen's chart detects the reference change and re-renders
-                    _timeSeriesData = [.._timeSeriesData, new(p.Step.ToString(), p.MeanOpinion)];
-                    if (p.Opinions is not null)
-                    {
-                        _liveOpinions = [.. p.Opinions];
-                        if (!_showDotPlot) BuildBarData(_liveOpinions);
-                    }
-                    StateHasChanged();
-                });
+                    _liveOpinions = [.. p.Opinions];
+                    if (!_showDotPlot) BuildBarData(_liveOpinions);
+                }
+                StateHasChanged();
             });
 
             _lastResult = await Orchestrator.RunAsync(_editConfig, _selectedModelName, progress, _cts.Token);

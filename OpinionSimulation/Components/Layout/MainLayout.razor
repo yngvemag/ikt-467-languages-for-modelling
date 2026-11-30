@@ -1,7 +1,20 @@
 @inherits LayoutComponentBase
 
 <div class="app-shell">
-    <main class="container-xl py-4 py-lg-5">
+    <nav class="app-nav">
+        <a class="app-nav-brand" href="/">
+            <span class="brand-mark">O</span>
+            <div>
+                <div class="eyebrow">IKT467</div>
+                <span class="app-nav-brand-name">OpinionSim</span>
+            </div>
+        </a>
+        <div class="app-nav-links">
+            <NavLink class="app-nav-link" href="/" Match="NavLinkMatch.All">Runs</NavLink>
+            <NavLink class="app-nav-link" href="/experiments">Experiments</NavLink>
+        </div>
+    </nav>
+    <main class="container-xl pb-5">
         @Body
     </main>
 </div>
