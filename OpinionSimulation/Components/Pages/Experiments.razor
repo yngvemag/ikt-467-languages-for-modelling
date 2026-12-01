@@ -30,20 +30,21 @@
                 <span class="param-section-label">Definition</span>
                 <div class="param-field mt-2 mb-2">
                     <label>Name</label>
-                    <input class="form-control form-control-sm" @bind="_def.Name" placeholder="e.g. baseline thresholds" />
+                    <RadzenTextBox @bind-Value="_def.Name" Placeholder="e.g. baseline thresholds" class="w-100" />
                 </div>
                 <div class="param-grid">
                     <div class="param-field">
                         <label>Purpose</label>
-                        <select class="form-select form-select-sm" @bind="_def.Purpose">
-                            <option value="@ExperimentPurpose.Explore">Explore</option>
-                            <option value="@ExperimentPurpose.Correctness">Correctness</option>
-                        </select>
+                        <RadzenDropDown TValue="ExperimentPurpose"
+                                        Data="@_purposeOptions"
+                                        TextProperty="Label"
+                                        ValueProperty="Value"
+                                        @bind-Value="_def.Purpose"
+                                        class="w-100" />
                     </div>
                     <div class="param-field">
                         <label>Repeat count</label>
-                        <input class="form-control form-control-sm" type="number" min="1" max="1000"
-                               @bind="_def.RepeatCount" />
+                        <RadzenNumeric TValue="int" @bind-Value="_def.RepeatCount" Min="1" Max="1000" class="w-100" />
                     </div>
                 </div>
             </div>
@@ -54,14 +55,16 @@
                 <div class="param-grid mt-2">
                     <div class="param-field">
                         <label>Strategy</label>
-                        <select class="form-select form-select-sm" @bind="_def.SeedStrategy">
-                            <option value="@SeedStrategy.Distinct">Distinct (BaseSeed + i)</option>
-                            <option value="@SeedStrategy.Fixed">Fixed (same seed)</option>
-                        </select>
+                        <RadzenDropDown TValue="SeedStrategy"
+                                        Data="@_seedStrategyOptions"
+                                        TextProperty="Label"
+                                        ValueProperty="Value"
+                                        @bind-Value="_def.SeedStrategy"
+                                        class="w-100" />
                     </div>
                     <div class="param-field">
                         <label>Base seed</label>
-                        <input class="form-control form-control-sm" type="number" @bind="_def.BaseSeed" />
+                        <RadzenNumeric TValue="int" @bind-Value="_def.BaseSeed" class="w-100" />
                     </div>
                 </div>
             </div>
@@ -72,18 +75,19 @@
                 <div class="param-grid mt-2 mb-2">
                     <div class="param-field">
                         <label>Variant name</label>
-                        <input class="form-control form-control-sm" placeholder="baseline"
-                               @bind="_newVariantName" />
+                        <RadzenTextBox @bind-Value="_newVariantName" Placeholder="baseline" class="w-100" />
                     </div>
                     <div class="param-field">
                         <label>Configuration</label>
-                        <select class="form-select form-select-sm" @bind="_selectedConfigId">
-                            <option value="0">— select —</option>
-                            @foreach (var c in _allConfigs)
-                            {
-                                <option value="@c.Id">@c.Name</option>
-                            }
-                        </select>
+                        <RadzenDropDown TValue="int?"
+                                        Data="@_allConfigs"
+                                        TextProperty="Name"
+                                        ValueProperty="Id"
+                                        Value="@_selectedConfigId"
+                                        ValueChanged="@((int? v) => _selectedConfigId = v)"
+                                        Placeholder="— select —"
+                                        AllowClear="true"
+                                        class="w-100" />
                     </div>
                 </div>
 
@@ -94,23 +98,24 @@
                             Expected opinions
                             <span style="color: var(--app-muted); font-weight: 400"> — format: 0=0.236, 1=0.284</span>
                         </label>
-                        <input class="form-control form-control-sm font-monospace"
-                               placeholder="0=0.236, 1=0.284, 2=0.84"
-                               @bind="_expectedOpinionsText" />
+                        <RadzenTextBox @bind-Value="_expectedOpinionsText"
+                                       Placeholder="0=0.236, 1=0.284, 2=0.84"
+                                       class="w-100 font-monospace" />
                     </div>
                     <div class="param-field mb-2">
                         <label>Expected interaction</label>
-                        <select class="form-select form-select-sm" @bind="_expectedInteractionText">
-                            <option value="">— any —</option>
-                            <option value="true">true</option>
-                            <option value="false">false</option>
-                        </select>
+                        <RadzenDropDown TValue="string"
+                                        Data="@_interactionOptions"
+                                        TextProperty="Label"
+                                        ValueProperty="Value"
+                                        @bind-Value="_expectedInteractionText"
+                                        class="w-100" />
                     </div>
                 }
 
                 <button class="btn btn-sm btn-outline-secondary w-100 mt-1"
                         @onclick="AddVariant"
-                        disabled="@(_selectedConfigId == 0 || _allConfigs.Count == 0)">
+                        disabled="@(_selectedConfigId == null || _allConfigs.Count == 0)">
                     + Add variant
                 </button>
             </div>
@@ -424,7 +429,7 @@
     private List<ExperimentConfiguration> _allConfigs = [];
     private List<ExperimentDefinition> _allExperiments = [];
 
-    private int    _selectedConfigId        = 0;
+    private int?   _selectedConfigId        = null;
     private string _newVariantName          = "baseline";
     private string _expectedOpinionsText    = "";
     private string _expectedInteractionText = "";
@@ -436,6 +441,28 @@
     private bool              _editing            = false;
     private bool              _loadedFromHistory  = false;
     private IReadOnlySet<int> _experimentIdsWithRuns = new HashSet<int>();
+
+    // ── Dropdown option data ──────────────────────────────────────────
+    private record LabelValue<T>(string Label, T Value);
+
+    private static readonly LabelValue<ExperimentPurpose>[] _purposeOptions =
+    [
+        new("Explore",     ExperimentPurpose.Explore),
+        new("Correctness", ExperimentPurpose.Correctness),
+    ];
+
+    private static readonly LabelValue<SeedStrategy>[] _seedStrategyOptions =
+    [
+        new("Distinct (BaseSeed + i)", SeedStrategy.Distinct),
+        new("Fixed (same seed)",       SeedStrategy.Fixed),
+    ];
+
+    private static readonly LabelValue<string>[] _interactionOptions =
+    [
+        new("— any —", ""),
+        new("true",    "true"),
+        new("false",   "false"),
+    ];
 
     protected override async Task OnInitializedAsync()
     {
@@ -452,7 +479,9 @@
     private void AddVariant()
     {
         _formError = "";
-        var config = _allConfigs.FirstOrDefault(c => c.Id == _selectedConfigId);
+        var config = _selectedConfigId.HasValue
+            ? _allConfigs.FirstOrDefault(c => c.Id == _selectedConfigId.Value)
+            : null;
         if (config is null) { _formError = "Select a configuration first."; return; }
 
         var variant = new ExperimentVariant
