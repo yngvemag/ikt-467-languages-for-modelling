@@ -315,26 +315,6 @@
             @* ── Main action card ── *@
             <div class="step-controls-card mb-3">
                 <div class="d-flex gap-2 flex-wrap">
-                    @* Two-phase meeting controls (both modes) *@
-                    @if (!_autoRunning)
-                    {
-                        <RadzenButton ButtonType="ButtonType.Button"
-                                      Text="Prepare meeting"
-                                      ButtonStyle="ButtonStyle.Info"
-                                      Size="ButtonSize.Medium"
-                                      Disabled="@((Orchestrator.SteppableModel?.IsComplete ?? true) || _meetingPreviewed)"
-                                      Click="PrepareStep"
-                                      class="flex-grow-1" />
-                        @if (_meetingPreviewed)
-                        {
-                            <RadzenButton ButtonType="ButtonType.Button"
-                                          Text="Apply meeting"
-                                          ButtonStyle="ButtonStyle.Success"
-                                          Size="ButtonSize.Medium"
-                                          Click="CommitMeeting"
-                                          class="flex-grow-1" />
-                        }
-                    }
                     @* Auto-run / Stop + Back — live step mode only; replay gets them in the transport *@
                     @if (!_isReplayMode)
                     {
@@ -367,13 +347,16 @@
                                           Click="StepBack" />
                         }
                     }
-                    <RadzenButton ButtonType="ButtonType.Button"
-                                  Text="Reset"
-                                  ButtonStyle="ButtonStyle.Warning"
-                                  Variant="Variant.Outlined"
-                                  Size="ButtonSize.Medium"
-                                  Disabled="_autoRunning"
-                                  Click="ResetStepMode" />
+                    @if (!_isReplayMode)
+                    {
+                        <RadzenButton ButtonType="ButtonType.Button"
+                                      Text="↺ Reset"
+                                      ButtonStyle="ButtonStyle.Warning"
+                                      Size="ButtonSize.Medium"
+                                      Disabled="_autoRunning"
+                                      Click="ResetStepMode"
+                                      class="flex-grow-1" />
+                    }
                 </div>
                 @* Speed + status footer *@
                 <div class="d-flex align-items-center gap-2 flex-wrap step-controls-footer">
@@ -425,6 +408,9 @@
                         <button class="transport-btn" title="Jump to end"
                                 disabled="@(_autoRunning || (Orchestrator.SteppableModel?.IsComplete ?? true))"
                                 @onclick="JumpToEnd">⏭</button>
+                        <button class="transport-btn transport-btn--reset" title="Exit step mode"
+                                disabled="@_autoRunning"
+                                @onclick="ResetStepMode">↺</button>
                     </div>
                     <div class="transport-counter">
                         Step <strong>@(Orchestrator.SteppableModel?.CurrentStep ?? 0)</strong>
@@ -456,88 +442,325 @@
             </div>
         }
 
-        @* Encounter info panel (step mode only) — shows preview or committed encounter *@
-        @{
-            var _displayEnc   = _meetingPreviewed
+        @* ── Encounter / Demo panel (step mode only) ── *@
+        @if (_stepModeActive)
+        {
+            var displayEnc = _meetingPreviewed
                 ? Orchestrator.SteppableModel?.PreviewedEncounter
                 : Orchestrator.SteppableModel?.LastEncounter;
-        }
-        @if (_stepModeActive && _displayEnc is { } enc)
-        {
-            bool encInvolvesWatched = _watchedAgentId.HasValue &&
-                (enc.AgentAId == _watchedAgentId || enc.AgentBId == _watchedAgentId);
-            <div class="chart-card mb-3 small">
-                <div class="chart-card-header">
-                    @if (_meetingPreviewed)
-                    {
-                        <h3 class="chart-title">Meeting — step @enc.Step <span class="text-body-secondary fw-normal">(before)</span></h3>
-                    }
-                    else
-                    {
-                        <h3 class="chart-title">Meeting — step @enc.Step <span class="text-body-secondary fw-normal">(after)</span></h3>
-                    }
-                    @if (encInvolvesWatched)
-                    {
-                        <span class="badge-pill">Watched</span>
-                    }
-                </div>
-
-                @if (_meetingPreviewed)
+            <div class="chart-card mb-3">
+                @if (_demoMode)
                 {
-                    @* Before phase: show current opinions only — no predicted values *@
-                    <div class="d-flex gap-4 flex-wrap mb-2">
-                        <div>
-                            <span class="text-body-secondary">Agent @enc.AgentAId</span><br/>
-                            <strong style="color:@OpinionToColor(enc.OpinionABefore)">@enc.OpinionABefore.ToString("F4", CultureInfo.InvariantCulture)</strong>
+                    @* ── Demo mode ── *@
+                    var demoDiff        = _demoAIsInfluencer ? Math.Abs(_demoInfTarget - _demoB) : Math.Abs(_demoA - _demoB);
+                    var demoWillInteract = _demoAIsInfluencer ? demoDiff < _demoInfThreshold : demoDiff < _demoD;
+                    <div class="chart-card-header">
+                        <h3 class="chart-title">Two-agent interaction</h3>
+                        <button class="snapshot-exit-btn" @onclick="() => _demoMode = false">← Run view</button>
+                    </div>
+                    <div class="demo-split">
+
+                        @* ── LEFT: agents + parameters + status ── *@
+                        <div class="demo-left">
+
+                            @* Influencer toggle *@
+                            <div class="demo-mode-toggle">
+                                <label class="demo-toggle-label">
+                                    <input type="checkbox" @bind="_demoAIsInfluencer" @bind:after="@(() => _demoSimulated = false)" />
+                                    Agent A is influencer
+                                </label>
+                            </div>
+
+                            @* Agent A *@
+                            <div class="demo-agent-block">
+                                <div class="demo-agent-header">
+                                    <span class="demo-agent-dot" style="background:#2563eb">A</span>
+                                    <span class="demo-agent-name">@(_demoAIsInfluencer ? "Agent A — Influencer" : "Agent A")</span>
+                                    <span class="demo-agent-val">@((_demoAIsInfluencer ? _demoInfTarget : _demoA).ToString("F3", CultureInfo.InvariantCulture))</span>
+                                </div>
+                                @if (_demoAIsInfluencer)
+                                {
+                                    <div class="demo-param-header" style="padding-left:26px; margin-top:1px">
+                                        <span class="demo-param-name" style="font-weight:500; color:var(--app-muted); font-size:0.72rem">Target opinion</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                           value="@_demoInfTarget.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoInfTarget = v; _demoSimulated = false; } })" />
+                                }
+                                else
+                                {
+                                    <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                           value="@_demoA.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoA = v; _demoSimulated = false; } })" />
+                                }
+                            </div>
+
+                            @* Agent B *@
+                            <div class="demo-agent-block">
+                                <div class="demo-agent-header">
+                                    <span class="demo-agent-dot" style="background:#b45309">B</span>
+                                    <span class="demo-agent-name">Agent B</span>
+                                    <span class="demo-agent-val">@_demoB.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                </div>
+                                <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                       value="@_demoB.ToString("F2", CultureInfo.InvariantCulture)"
+                                       @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoB = v; _demoSimulated = false; } })" />
+                                @if (_demoAIsInfluencer)
+                                {
+                                    <div class="demo-param-header" style="padding-left:26px; margin-top:3px">
+                                        <span class="demo-param-name" style="font-weight:500; color:var(--app-muted); font-size:0.72rem">Susceptibility</span>
+                                        <span class="demo-agent-val">@_demoSusceptibility.ToString("F2", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                           value="@_demoSusceptibility.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoSusceptibility = v; _demoSimulated = false; } })" />
+                                }
+                            </div>
+
+                            <div class="demo-divider"></div>
+
+                            @if (_demoAIsInfluencer)
+                            {
+                                @* Influencer threshold *@
+                                <div class="demo-param-block">
+                                    <div class="demo-param-header">
+                                        <span class="demo-param-name">Inf. threshold <em>d<sub>inf</sub></em></span>
+                                        <span class="demo-agent-val">@_demoInfThreshold.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                           value="@_demoInfThreshold.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoInfThreshold = v; _demoSimulated = false; } })" />
+                                </div>
+
+                                @* Influencer strength *@
+                                <div class="demo-param-block">
+                                    <div class="demo-param-header">
+                                        <span class="demo-param-name">Strength</span>
+                                        <span class="demo-agent-val">@_demoInfStrength.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                           value="@_demoInfStrength.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoInfStrength = v; _demoSimulated = false; } })" />
+                                </div>
+
+                                @* Influencer resistance *@
+                                <div class="demo-param-block">
+                                    <div class="demo-param-header">
+                                        <span class="demo-param-name">Resistance</span>
+                                        <span class="demo-agent-val">@_demoInfResistance.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="0.5" step="0.01"
+                                           value="@_demoInfResistance.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoInfResistance = v; _demoSimulated = false; } })" />
+                                </div>
+                            }
+                            else
+                            {
+                                @* Threshold d *@
+                                <div class="demo-param-block">
+                                    <div class="demo-param-header">
+                                        <span class="demo-param-name">Threshold <em>d</em></span>
+                                        <span class="demo-agent-val">@_demoD.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="1" step="0.01"
+                                           value="@_demoD.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoD = v; _demoSimulated = false; } })" />
+                                </div>
+
+                                @* Convergence μ *@
+                                <div class="demo-param-block">
+                                    <div class="demo-param-header">
+                                        <span class="demo-param-name">Convergence <em>μ</em></span>
+                                        <span class="demo-agent-val">@_demoMu.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                    <input type="range" class="demo-range" min="0" max="0.5" step="0.01"
+                                           value="@_demoMu.ToString("F2", CultureInfo.InvariantCulture)"
+                                           @oninput="@(e => { if (double.TryParse(e.Value?.ToString(), System.Globalization.NumberStyles.Any, CultureInfo.InvariantCulture, out double v)) { _demoMu = v; _demoSimulated = false; } })" />
+                                </div>
+                            }
+
+                            <div class="demo-divider"></div>
+
+                            @* Interaction status chip *@
+                            <div class="demo-status @(demoWillInteract ? "demo-status--interact" : "demo-status--blocked")">
+                                <span class="demo-status-icon">@(demoWillInteract ? "✓" : "✗")</span>
+                                <div class="demo-status-body">
+                                    <span class="demo-status-title">@(demoWillInteract ? "Will interact" : "Blocked")</span>
+                                    <span class="demo-status-detail">@(_demoAIsInfluencer ? "|target−B|" : "|A−B|") = @demoDiff.ToString("F3", CultureInfo.InvariantCulture) @(demoWillInteract ? "<" : "≥") @(_demoAIsInfluencer ? "d_inf" : "d")</span>
+                                </div>
+                            </div>
+
+                            @* Action buttons *@
+                            <div class="demo-actions">
+                                <button class="demo-simulate-btn" @onclick="SimulateDemo" disabled="@_demoSimulated">▶ Simulate</button>
+                                @if (_demoSimulated)
+                                {
+                                    <button class="demo-back-btn" @onclick="@(() => _demoSimulated = false)">← Back</button>
+                                }
+                                <button class="demo-reset-btn" @onclick="ResetDemo">↺ Reset</button>
+                            </div>
                         </div>
-                        <div>
-                            <span class="text-body-secondary">Agent @enc.AgentBId</span><br/>
-                            <strong style="color:@OpinionToColor(enc.OpinionBBefore)">@enc.OpinionBBefore.ToString("F4", CultureInfo.InvariantCulture)</strong>
+
+                        @* ── RIGHT: SVG ── *@
+                        <div class="demo-right">
+                            @BuildMeetingVisual(
+                                _demoAIsInfluencer ? _demoInfTarget : _demoA,
+                                _demoB,
+                                _demoSimulated ? _demoAAfter : (_demoAIsInfluencer ? _demoInfTarget : _demoA),
+                                _demoSimulated ? _demoBAfter : _demoB,
+                                _demoAIsInfluencer ? _demoInfThreshold : _demoD,
+                                _demoAIsInfluencer ? _demoInfStrength   : _demoMu,
+                                _demoInteracted, null, null, !_demoSimulated)
+
+                            <div class="meeting-formula @(demoWillInteract ? "meeting-formula--interact" : "meeting-formula--blocked")">@DemoFormulaText()</div>
                         </div>
-                        <div>
-                            <span class="text-body-secondary">Will interact</span><br/>
-                            <strong>@(enc.Interacted ? "Yes" : "No")</strong>
-                        </div>
-                        <div>
-                            <span class="text-body-secondary">Threshold <em>d</em></span><br/>
-                            @_editConfig.ConfidenceThreshold.ToString("F3", CultureInfo.InvariantCulture)
-                        </div>
-                        <div>
-                            <span class="text-body-secondary">Convergence <em>mu</em></span><br/>
-                            @_editConfig.ConvergenceRate.ToString("F3", CultureInfo.InvariantCulture)
-                        </div>
+
                     </div>
                 }
                 else
                 {
-                    @* After phase: show before → after for both agents *@
-                    <div class="d-flex gap-4 flex-wrap mb-2">
-                        <div>
-                            <span class="text-body-secondary">Agent @enc.AgentAId</span><br/>
-                            @enc.OpinionABefore.ToString("F4", CultureInfo.InvariantCulture)
-                            → <strong style="color:@OpinionToColor(enc.OpinionAAfter)">@enc.OpinionAAfter.ToString("F4", CultureInfo.InvariantCulture)</strong>
+                    @* ── Run mode: encounter view in demo-split layout ── *@
+                    var    runEnc         = displayEnc;
+                    double runDiff        = runEnc != null ? Math.Abs(runEnc.OpinionABefore - runEnc.OpinionBBefore) : 0.0;
+                    bool   runWill        = _meetingPreviewed
+                                               ? runDiff < _editConfig.ConfidenceThreshold
+                                               : runEnc?.Interacted ?? false;
+                    string runStatusTitle = runEnc == null
+                                               ? "No meeting yet"
+                                               : _meetingPreviewed
+                                                   ? (runWill ? "Will interact" : "Blocked")
+                                                   : (runEnc.Interacted ? "Interacted" : "Blocked");
+                    <div class="chart-card-header">
+                        @if (runEnc != null)
+                        {
+                            bool eWatched = _watchedAgentId.HasValue &&
+                                (runEnc.AgentAId == _watchedAgentId || runEnc.AgentBId == _watchedAgentId);
+                            <h3 class="chart-title">
+                                Meeting — step @runEnc.Step
+                                <span class="text-body-secondary fw-normal ms-1">(@(_meetingPreviewed ? "before" : "after"))</span>
+                            </h3>
+                            @if (eWatched) { <span class="badge-pill">Watched</span> }
+                        }
+                        else
+                        {
+                            <h3 class="chart-title">Meeting</h3>
+                        }
+                    </div>
+
+                    <div class="demo-split">
+
+                        @* ── LEFT: agents + params + status + actions ── *@
+                        <div class="demo-left">
+
+                            @* Agent A *@
+                            <div class="demo-agent-block">
+                                <div class="demo-agent-header">
+                                    <span class="demo-agent-dot" style="background:#2563eb">A</span>
+                                    <span class="demo-agent-name">@(runEnc != null ? $"#{runEnc.AgentAId}" : "Agent A")</span>
+                                    <span class="demo-agent-val">@(runEnc?.OpinionABefore.ToString("F4", CultureInfo.InvariantCulture) ?? "—")</span>
+                                </div>
+                                @if (runEnc != null && !_meetingPreviewed && runEnc.Interacted)
+                                {
+                                    <div class="demo-param-header" style="padding-left:26px; margin-top:1px">
+                                        <span class="demo-param-name" style="font-weight:500; color:var(--app-muted); font-size:0.72rem">After</span>
+                                        <span class="demo-agent-val">@runEnc.OpinionAAfter.ToString("F4", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                }
+                            </div>
+
+                            @* Agent B *@
+                            <div class="demo-agent-block">
+                                <div class="demo-agent-header">
+                                    <span class="demo-agent-dot" style="background:#b45309">B</span>
+                                    <span class="demo-agent-name">@(runEnc != null ? $"#{runEnc.AgentBId}" : "Agent B")</span>
+                                    <span class="demo-agent-val">@(runEnc?.OpinionBBefore.ToString("F4", CultureInfo.InvariantCulture) ?? "—")</span>
+                                </div>
+                                @if (runEnc != null && !_meetingPreviewed && runEnc.Interacted)
+                                {
+                                    <div class="demo-param-header" style="padding-left:26px; margin-top:1px">
+                                        <span class="demo-param-name" style="font-weight:500; color:var(--app-muted); font-size:0.72rem">After</span>
+                                        <span class="demo-agent-val">@runEnc.OpinionBAfter.ToString("F4", CultureInfo.InvariantCulture)</span>
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="demo-divider"></div>
+
+                            @* Active config params (read-only) *@
+                            <div class="demo-param-block">
+                                <div class="demo-param-header">
+                                    <span class="demo-param-name">Threshold <em>d</em></span>
+                                    <span class="demo-agent-val">@_editConfig.ConfidenceThreshold.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                </div>
+                            </div>
+                            <div class="demo-param-block">
+                                <div class="demo-param-header">
+                                    <span class="demo-param-name">Convergence <em>μ</em></span>
+                                    <span class="demo-agent-val">@_editConfig.ConvergenceRate.ToString("F3", CultureInfo.InvariantCulture)</span>
+                                </div>
+                            </div>
+
+                            <div class="demo-divider"></div>
+
+                            @* Interaction status chip *@
+                            <div class="demo-status @(runWill ? "demo-status--interact" : "demo-status--blocked")"
+                                 style="@(runEnc == null ? "opacity:0.45" : "")">
+                                <span class="demo-status-icon">@(runEnc == null ? "—" : runWill ? "✓" : "✗")</span>
+                                <div class="demo-status-body">
+                                    <span class="demo-status-title">@runStatusTitle</span>
+                                    @if (runEnc != null)
+                                    {
+                                        <span class="demo-status-detail">|A−B| = @runDiff.ToString("F3", CultureInfo.InvariantCulture) @(runWill ? "<" : "≥") d</span>
+                                    }
+                                </div>
+                            </div>
+
+                            @* Action buttons *@
+                            @if (!_autoRunning && !_isReplayMode)
+                            {
+                                <div class="demo-actions">
+                                    <button class="demo-simulate-btn"
+                                            @onclick="PrepareStep"
+                                            disabled="@((Orchestrator.SteppableModel?.IsComplete ?? true) || _meetingPreviewed)">
+                                        Prepare
+                                    </button>
+                                    @if (_meetingPreviewed)
+                                    {
+                                        <button class="demo-back-btn" @onclick="CommitMeeting">Apply ✓</button>
+                                    }
+                                    <button class="demo-reset-btn" @onclick="EnterDemoMode">Demo ↗</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="demo-actions">
+                                    <button class="demo-reset-btn" @onclick="EnterDemoMode">Demo ↗</button>
+                                </div>
+                            }
                         </div>
-                        <div>
-                            <span class="text-body-secondary">Agent @enc.AgentBId</span><br/>
-                            @enc.OpinionBBefore.ToString("F4", CultureInfo.InvariantCulture)
-                            → <strong style="color:@OpinionToColor(enc.OpinionBAfter)">@enc.OpinionBAfter.ToString("F4", CultureInfo.InvariantCulture)</strong>
+
+                        @* ── RIGHT: SVG + formula ── *@
+                        <div class="demo-right">
+                            @if (runEnc is { } enc)
+                            {
+                                @BuildMeetingVisual(
+                                    enc.OpinionABefore, enc.OpinionBBefore,
+                                    _meetingPreviewed ? enc.OpinionABefore : enc.OpinionAAfter,
+                                    _meetingPreviewed ? enc.OpinionBBefore : enc.OpinionBAfter,
+                                    _editConfig.ConfidenceThreshold, _editConfig.ConvergenceRate,
+                                    enc.Interacted,
+                                    enc.AgentAId.ToString(), enc.AgentBId.ToString(),
+                                    _meetingPreviewed)
+                                <div class="meeting-formula @(enc.Interacted ? "meeting-formula--interact" : "meeting-formula--blocked")">@EncounterFormulaText(enc, _meetingPreviewed)</div>
+                            }
+                            else
+                            {
+                                <p class="small text-body-secondary mb-0 mt-2">Prepare a step to see the meeting.</p>
+                            }
                         </div>
-                        <div>
-                            <span class="text-body-secondary">Interacted</span><br/>
-                            <strong>@(enc.Interacted ? "Yes" : "No")</strong>
-                        </div>
-                        <div>
-                            <span class="text-body-secondary">Threshold <em>d</em></span><br/>
-                            @_editConfig.ConfidenceThreshold.ToString("F3", CultureInfo.InvariantCulture)
-                        </div>
-                        <div>
-                            <span class="text-body-secondary">Convergence <em>mu</em></span><br/>
-                            @_editConfig.ConvergenceRate.ToString("F3", CultureInfo.InvariantCulture)
-                        </div>
+
                     </div>
                 }
-
-                @BuildMeetingMovementSvg(enc, _meetingPreviewed)
             </div>
         }
 
@@ -867,6 +1090,26 @@
     private int _autoStepDelayMs;
     private bool _autoRunning;
     private CancellationTokenSource? _autoRunCts;
+
+    // ── Demo mode (two-agent interaction sandbox) ─────────────
+    private bool   _demoMode;
+    private double _demoA          = 0.3;
+    private double _demoB          = 0.7;
+    private double _demoD          = 0.5;
+    private double _demoMu         = 0.25;
+    private bool   _demoSimulated;
+    private double _demoAAfter;
+    private double _demoBAfter;
+    private bool   _demoInteracted;
+
+    // ── Influencer demo extension ──────────────────────────────
+    private bool   _demoAIsInfluencer  = false;
+    private double _demoInfTarget      = 0.9;
+    private double _demoInfThreshold   = 0.6;
+    private double _demoInfStrength    = 0.8;
+    private double _demoInfResistance  = 0.0;
+    private double _demoSusceptibility = 1.0;   // ordinary agent (B)
+
     private string _historySearch = "";
     private int _historyPage = 1;
     private const int HistoryPageSize = 10;
@@ -1798,6 +2041,298 @@
                   .FirstOrDefault(s => s.AgentId == _watchedAgentId.Value)
             : null;
 
+    // ── Demo mode helpers ─────────────────────────────────────
+
+    private void EnterDemoMode()
+    {
+        _demoMode          = true;
+        _demoD             = _editConfig.ConfidenceThreshold;
+        _demoMu            = _editConfig.ConvergenceRate;
+        _demoInfTarget     = _editConfig.InfluencerTarget;
+        _demoInfThreshold  = _editConfig.InfluencerThreshold;
+        _demoInfStrength   = _editConfig.InfluencerStrength;
+        _demoInfResistance = _editConfig.InfluencerResistance;
+        _demoSimulated     = false;
+    }
+
+    private void SimulateDemo()
+    {
+        if (_demoAIsInfluencer)
+        {
+            double opInf = _demoInfTarget;
+            double opOrd = _demoB;
+            _demoInteracted = Math.Abs(opInf - opOrd) < _demoInfThreshold;
+            if (_demoInteracted)
+            {
+                _demoAAfter = Math.Clamp(opInf + _demoInfResistance * (opOrd - opInf), 0, 1);
+                _demoBAfter = Math.Clamp(opOrd + _demoInfStrength * _demoSusceptibility * (opInf - opOrd), 0, 1);
+            }
+            else
+            {
+                _demoAAfter = opInf;
+                _demoBAfter = opOrd;
+            }
+        }
+        else
+        {
+            _demoInteracted = Math.Abs(_demoA - _demoB) < _demoD;
+            _demoAAfter     = _demoInteracted ? _demoA + _demoMu * (_demoB - _demoA) : _demoA;
+            _demoBAfter     = _demoInteracted ? _demoB + _demoMu * (_demoA - _demoB) : _demoB;
+        }
+        _demoSimulated = true;
+    }
+
+    private void ResetDemo()
+    {
+        _demoA              = 0.3;
+        _demoB              = 0.7;
+        _demoD              = _editConfig.ConfidenceThreshold;
+        _demoMu             = _editConfig.ConvergenceRate;
+        _demoInfTarget      = _editConfig.InfluencerTarget;
+        _demoInfThreshold   = _editConfig.InfluencerThreshold;
+        _demoInfStrength    = _editConfig.InfluencerStrength;
+        _demoInfResistance  = _editConfig.InfluencerResistance;
+        _demoSusceptibility = 1.0;
+        _demoSimulated      = false;
+    }
+
+    // ── Formula text helpers ──────────────────────────────────
+
+    private string EncounterFormulaText(Encounter enc, bool isPreview)
+    {
+        var ci   = CultureInfo.InvariantCulture;
+        double diff = Math.Abs(enc.OpinionABefore - enc.OpinionBBefore);
+        double d    = _editConfig.ConfidenceThreshold;
+        double mu   = _editConfig.ConvergenceRate;
+        string cmp  = enc.Interacted ? "<" : "≥";
+
+        if (isPreview)
+            return $"#{enc.AgentAId} = {enc.OpinionABefore.ToString("F4",ci)}  ·  " +
+                   $"#{enc.AgentBId} = {enc.OpinionBBefore.ToString("F4",ci)}  ·  " +
+                   $"|A−B| = {diff.ToString("F4",ci)} {cmp} d = {d.ToString("F3",ci)}  ·  μ = {mu.ToString("F3",ci)}" +
+                   (enc.Interacted ? "  →  will converge" : "  →  blocked");
+
+        if (!enc.Interacted)
+            return $"#{enc.AgentAId}: {enc.OpinionABefore.ToString("F4",ci)} (no change)  ·  " +
+                   $"#{enc.AgentBId}: {enc.OpinionBBefore.ToString("F4",ci)} (no change)  ·  blocked";
+
+        return $"#{enc.AgentAId}: {enc.OpinionABefore.ToString("F4",ci)} → {enc.OpinionAAfter.ToString("F4",ci)}  ·  " +
+               $"#{enc.AgentBId}: {enc.OpinionBBefore.ToString("F4",ci)} → {enc.OpinionBAfter.ToString("F4",ci)}  ·  μ = {mu.ToString("F3",ci)}";
+    }
+
+    private string DemoFormulaText()
+    {
+        var ci = CultureInfo.InvariantCulture;
+
+        if (_demoAIsInfluencer)
+        {
+            double opInf = _demoInfTarget;
+            double opOrd = _demoB;
+            double diff  = Math.Abs(opInf - opOrd);
+            bool   willInteract = diff < _demoInfThreshold;
+            string cmp = willInteract ? "<" : "≥";
+
+            if (!_demoSimulated)
+                return $"target = {opInf.ToString("F2",ci)}  ·  B = {opOrd.ToString("F2",ci)}  ·  " +
+                       $"|target−B| = {diff.ToString("F3",ci)} {cmp} d_inf = {_demoInfThreshold.ToString("F2",ci)}  ·  " +
+                       $"str = {_demoInfStrength.ToString("F2",ci)}  ·  susc = {_demoSusceptibility.ToString("F2",ci)}" +
+                       (willInteract ? "  →  will interact" : "  →  blocked");
+
+            if (!_demoInteracted)
+                return $"A (target): {opInf.ToString("F2",ci)} (no change)  ·  B: {opOrd.ToString("F2",ci)} (no change)  ·  blocked";
+
+            return $"A (target): {opInf.ToString("F3",ci)} → {_demoAAfter.ToString("F3",ci)}  ·  " +
+                   $"B: {_demoB.ToString("F3",ci)} → {_demoBAfter.ToString("F3",ci)}  ·  " +
+                   $"str = {_demoInfStrength.ToString("F2",ci)}  ·  susc = {_demoSusceptibility.ToString("F2",ci)} applied";
+        }
+
+        double dDiff = Math.Abs(_demoA - _demoB);
+        bool   dWill = dDiff < _demoD;
+        string dCmp  = dWill ? "<" : "≥";
+
+        if (!_demoSimulated)
+            return $"A = {_demoA.ToString("F2",ci)}  ·  B = {_demoB.ToString("F2",ci)}  ·  " +
+                   $"|A−B| = {dDiff.ToString("F3",ci)} {dCmp} d = {_demoD.ToString("F2",ci)}  ·  μ = {_demoMu.ToString("F2",ci)}" +
+                   (dWill ? "  →  will interact" : "  →  blocked");
+
+        if (!_demoInteracted)
+            return $"A = {_demoA.ToString("F2",ci)} (no change)  ·  B = {_demoB.ToString("F2",ci)} (no change)  ·  blocked";
+
+        return $"A: {_demoA.ToString("F3",ci)} → {_demoAAfter.ToString("F3",ci)}  ·  " +
+               $"B: {_demoB.ToString("F3",ci)} → {_demoBAfter.ToString("F3",ci)}  ·  μ = {_demoMu.ToString("F2",ci)} applied";
+    }
+
+    // ── Before / after position bar ──────────────────────────
+
+    /// <summary>
+    /// Compact horizontal bar on a 0-1 scale showing two agent positions.
+    /// Used in the demo mode before/after comparison strip.
+    /// </summary>
+    private static MarkupString BuildPositionBar(double posA, double posB)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        const int W = 440, H = 36;
+        const int padL = 22, padR = 22, plotW = W - padL - padR;
+        const int yTrack = 18, r = 10;
+        const string cA = "#2563eb", cB = "#b45309";
+
+        double ToX(double op) => padL + Math.Clamp(op, 0, 1) * plotW;
+        double xA = ToX(posA), xB = ToX(posB);
+
+        var sb = new System.Text.StringBuilder(400);
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {W} {H}\" width=\"100%\" style=\"display:block;\">");
+
+        // Track
+        sb.Append($"<line x1=\"{padL}\" y1=\"{yTrack}\" x2=\"{W - padR}\" y2=\"{yTrack}\" stroke=\"#cbd5e1\" stroke-width=\"2\"/>");
+
+        // Mid tick
+        double midX = ToX(0.5);
+        sb.Append($"<line x1=\"{midX.ToString("F1",ci)}\" y1=\"{yTrack - 3}\" x2=\"{midX.ToString("F1",ci)}\" y2=\"{yTrack + 3}\" stroke=\"#e2e8f0\" stroke-width=\"1\"/>");
+
+        // Scale end labels (clear, inside the padding zone)
+        sb.Append($"<text x=\"{padL}\" y=\"{H - 2}\" text-anchor=\"middle\" font-size=\"9\" fill=\"#94a3b8\">0.0</text>");
+        sb.Append($"<text x=\"{midX.ToString("F1",ci)}\" y=\"{H - 2}\" text-anchor=\"middle\" font-size=\"9\" fill=\"#94a3b8\">0.5</text>");
+        sb.Append($"<text x=\"{W - padR}\" y=\"{H - 2}\" text-anchor=\"middle\" font-size=\"9\" fill=\"#94a3b8\">1.0</text>");
+
+        // Gap line
+        double gx1 = Math.Min(xA, xB), gx2 = Math.Max(xA, xB);
+        string gCol = Math.Abs(posA - posB) < 0.001 ? "#94a3b8" : "#cbd5e1";
+        sb.Append($"<line x1=\"{gx1.ToString("F1",ci)}\" y1=\"{yTrack}\" x2=\"{gx2.ToString("F1",ci)}\" y2=\"{yTrack}\" stroke=\"{gCol}\" stroke-width=\"3\" stroke-linecap=\"round\" opacity=\"0.5\"/>");
+
+        // Agent A circle + label
+        sb.Append($"<circle cx=\"{xA.ToString("F1",ci)}\" cy=\"{yTrack}\" r=\"{r}\" fill=\"{cA}\"/>");
+        sb.Append($"<text x=\"{xA.ToString("F0",ci)}\" y=\"{yTrack + 4}\" text-anchor=\"middle\" fill=\"white\" font-weight=\"700\" font-size=\"10\">A</text>");
+
+        // Agent B circle + label
+        sb.Append($"<circle cx=\"{xB.ToString("F1",ci)}\" cy=\"{yTrack}\" r=\"{r}\" fill=\"{cB}\"/>");
+        sb.Append($"<text x=\"{xB.ToString("F0",ci)}\" y=\"{yTrack + 4}\" text-anchor=\"middle\" fill=\"white\" font-weight=\"700\" font-size=\"10\">B</text>");
+
+        // Opinion value labels — above, offset to avoid mutual overlap
+        bool aLeft = xA <= xB;
+        string ancA = aLeft ? "end" : "start";
+        string ancB = aLeft ? "start" : "end";
+        double offA = aLeft ? -r - 3.0 : r + 3.0;
+        double offB = aLeft ? r + 3.0 : -r - 3.0;
+        sb.Append($"<text x=\"{(xA + offA).ToString("F1",ci)}\" y=\"{yTrack - r - 2}\" text-anchor=\"{ancA}\" font-size=\"8.5\" fill=\"{cA}\">{posA.ToString("F3",ci)}</text>");
+        sb.Append($"<text x=\"{(xB + offB).ToString("F1",ci)}\" y=\"{yTrack - r - 2}\" text-anchor=\"{ancB}\" font-size=\"8.5\" fill=\"{cB}\">{posB.ToString("F3",ci)}</text>");
+
+        sb.Append("</svg>");
+        return new MarkupString(sb.ToString());
+    }
+
+    // ── Meeting visualisation ─────────────────────────────────
+
+    /// <summary>
+    /// Compact SVG: full 0-1 scale, Agent A above axis (blue), Agent B below (amber).
+    /// Shows threshold window, gap colour, and optionally before→after movement.
+    /// idA / idB: agent IDs for run mode; pass null for demo mode (shows opinion instead).
+    /// </summary>
+    private static MarkupString BuildMeetingVisual(
+        double aBefore, double bBefore,
+        double aAfter,  double bAfter,
+        double d,       double mu,
+        bool   interacted,
+        string? idA,    string? idB,
+        bool   isPreview)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        const int W = 540, H = 130;
+        const int padL = 50, padR = 18, plotW = W - padL - padR;
+        const int yAxis = 65, yA = 25, yB = 103, r = 7;
+        const string cA = "#2563eb", cB = "#b45309";
+
+        double ToX(double op) => padL + Math.Clamp(op, 0, 1) * plotW;
+
+        double xAb = ToX(aBefore), xBb = ToX(bBefore);
+        double xAa = ToX(aAfter),  xBa = ToX(bAfter);
+        bool moved = !isPreview && interacted
+            && (Math.Abs(aAfter - aBefore) + Math.Abs(bAfter - bBefore) > 1e-6);
+
+        string gapCol = interacted ? "#16a34a" : "#ef4444";
+        double gapOp  = interacted ? 0.55 : 0.4;
+        double gx1    = Math.Min(xAb, xBb), gx2 = Math.Max(xAb, xBb);
+
+        var sb = new System.Text.StringBuilder(1400);
+        sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {W} {H}\" width=\"100%\" style=\"display:block;\">");
+
+        // ── Scale ticks & labels ──────────────────────────────
+        for (int i = 0; i <= 10; i++)
+        {
+            double tx = ToX(i / 10.0);
+            sb.Append($"<line x1=\"{tx.ToString("F1",ci)}\" y1=\"{yAxis - 4}\" x2=\"{tx.ToString("F1",ci)}\" y2=\"{yAxis + 4}\" stroke=\"#e2e8f0\" stroke-width=\"1\"/>");
+            if (i % 5 == 0)
+                sb.Append($"<text x=\"{tx.ToString("F1",ci)}\" y=\"{H - 3}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#94a3b8\">{(i * 0.1).ToString("F1",ci)}</text>");
+        }
+
+        // ── Main axis ─────────────────────────────────────────
+        sb.Append($"<line x1=\"{padL}\" y1=\"{yAxis}\" x2=\"{W - padR}\" y2=\"{yAxis}\" stroke=\"#cbd5e1\" stroke-width=\"2\"/>");
+
+        // ── Threshold window (rect centered on A before position) ──
+        double dPx = d * plotW;
+        double twX  = Math.Max(padL, xAb - dPx);
+        double twX2 = Math.Min(W - padR, xAb + dPx);
+        double twW  = Math.Max(0, twX2 - twX);
+        sb.Append($"<rect x=\"{twX.ToString("F1",ci)}\" y=\"{yAxis - 4}\" width=\"{twW.ToString("F1",ci)}\" height=\"8\" fill=\"{cA}\" opacity=\"0.1\" rx=\"2\"/>");
+        sb.Append($"<line x1=\"{twX.ToString("F1",ci)}\"  y1=\"{yAxis - 5}\" x2=\"{twX.ToString("F1",ci)}\"  y2=\"{yAxis + 5}\" stroke=\"{cA}\" stroke-width=\"1\" opacity=\"0.3\" stroke-dasharray=\"2,2\"/>");
+        sb.Append($"<line x1=\"{twX2.ToString("F1",ci)}\" y1=\"{yAxis - 5}\" x2=\"{twX2.ToString("F1",ci)}\" y2=\"{yAxis + 5}\" stroke=\"{cA}\" stroke-width=\"1\" opacity=\"0.3\" stroke-dasharray=\"2,2\"/>");
+
+        // ── Gap line between A and B on axis ─────────────────
+        sb.Append($"<line x1=\"{gx1.ToString("F1",ci)}\" y1=\"{yAxis}\" x2=\"{gx2.ToString("F1",ci)}\" y2=\"{yAxis}\" stroke=\"{gapCol}\" stroke-width=\"4\" stroke-linecap=\"round\" opacity=\"{gapOp.ToString("F2",ci)}\"/>");
+
+        // ── Movement lines (after phase only) ────────────────
+        if (moved)
+        {
+            sb.Append($"<line x1=\"{xAb.ToString("F1",ci)}\" y1=\"{yA}\" x2=\"{xAa.ToString("F1",ci)}\" y2=\"{yA}\" stroke=\"{cA}\" stroke-width=\"2\" stroke-dasharray=\"3,2\" opacity=\"0.5\"/>");
+            sb.Append($"<line x1=\"{xBb.ToString("F1",ci)}\" y1=\"{yB}\" x2=\"{xBa.ToString("F1",ci)}\" y2=\"{yB}\" stroke=\"{cB}\" stroke-width=\"2\" stroke-dasharray=\"3,2\" opacity=\"0.5\"/>");
+        }
+
+        // ── Drop lines (before) ───────────────────────────────
+        string dropOp = moved ? "0.3" : "1";
+        sb.Append($"<line x1=\"{xAb.ToString("F1",ci)}\" y1=\"{yA + r}\" x2=\"{xAb.ToString("F1",ci)}\" y2=\"{yAxis}\" stroke=\"{cA}\" stroke-dasharray=\"4,3\" stroke-width=\"1\" opacity=\"{dropOp}\"/>");
+        sb.Append($"<line x1=\"{xBb.ToString("F1",ci)}\" y1=\"{yB - r}\" x2=\"{xBb.ToString("F1",ci)}\" y2=\"{yAxis}\" stroke=\"{cB}\" stroke-dasharray=\"4,3\" stroke-width=\"1\" opacity=\"{dropOp}\"/>");
+
+        // ── Drop lines (after) ────────────────────────────────
+        if (moved)
+        {
+            sb.Append($"<line x1=\"{xAa.ToString("F1",ci)}\" y1=\"{yA + r}\" x2=\"{xAa.ToString("F1",ci)}\" y2=\"{yAxis}\" stroke=\"{cA}\" stroke-dasharray=\"4,3\" stroke-width=\"1\"/>");
+            sb.Append($"<line x1=\"{xBa.ToString("F1",ci)}\" y1=\"{yB - r}\" x2=\"{xBa.ToString("F1",ci)}\" y2=\"{yAxis}\" stroke=\"{cB}\" stroke-dasharray=\"4,3\" stroke-width=\"1\"/>");
+        }
+
+        // ── Agent A circle (before) ───────────────────────────
+        string aOp = moved ? " opacity=\"0.3\"" : "";
+        sb.Append($"<circle cx=\"{xAb.ToString("F1",ci)}\" cy=\"{yA}\" r=\"{r}\" fill=\"{cA}\"{aOp}/>");
+        sb.Append($"<text x=\"{xAb.ToString("F0",ci)}\" y=\"{yA + 3}\" text-anchor=\"middle\" fill=\"white\" font-weight=\"700\" font-size=\"9\">A</text>");
+
+        // ── Agent B circle (before) ───────────────────────────
+        string bOp = moved ? " opacity=\"0.3\"" : "";
+        sb.Append($"<circle cx=\"{xBb.ToString("F1",ci)}\" cy=\"{yB}\" r=\"{r}\" fill=\"{cB}\"{bOp}/>");
+        sb.Append($"<text x=\"{xBb.ToString("F0",ci)}\" y=\"{yB + 3}\" text-anchor=\"middle\" fill=\"white\" font-weight=\"700\" font-size=\"9\">B</text>");
+
+        // ── Before labels: ID only in run mode (opinions shown in summary below SVG), opinion in demo ──
+        string lblOp = moved ? " opacity=\"0.4\"" : "";
+        string lblA  = idA is not null ? $"#{idA}" : aBefore.ToString("F3", ci);
+        string lblB  = idB is not null ? $"#{idB}" : bBefore.ToString("F3", ci);
+        sb.Append($"<text x=\"{xAb.ToString("F0",ci)}\" y=\"{yA - r - 5}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"{cA}\"{lblOp}>{lblA}</text>");
+        sb.Append($"<text x=\"{xBb.ToString("F0",ci)}\" y=\"{yB + r + 14}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"{cB}\"{lblOp}>{lblB}</text>");
+
+        // ── After circles + labels ────────────────────────────
+        if (moved)
+        {
+            sb.Append($"<circle cx=\"{xAa.ToString("F1",ci)}\" cy=\"{yA}\" r=\"{r}\" fill=\"{cA}\"/>");
+            sb.Append($"<text x=\"{xAa.ToString("F0",ci)}\" y=\"{yA + 3}\" text-anchor=\"middle\" fill=\"white\" font-weight=\"700\" font-size=\"9\">A</text>");
+            sb.Append($"<circle cx=\"{xBa.ToString("F1",ci)}\" cy=\"{yB}\" r=\"{r}\" fill=\"{cB}\"/>");
+            sb.Append($"<text x=\"{xBa.ToString("F0",ci)}\" y=\"{yB + 3}\" text-anchor=\"middle\" fill=\"white\" font-weight=\"700\" font-size=\"9\">B</text>");
+        }
+
+        // ── d / μ label top-right, "Opinion scale" header left ──
+        sb.Append($"<text x=\"{padL}\" y=\"{yAxis - 9}\" text-anchor=\"start\" font-size=\"9\" fill=\"#94a3b8\">Opinion scale (0 – 1)</text>");
+        sb.Append($"<text x=\"{W - padR}\" y=\"{yAxis - 9}\" text-anchor=\"end\" font-size=\"9\" fill=\"#94a3b8\">d={d.ToString("F2",ci)}  μ={mu.ToString("F2",ci)}</text>");
+
+        sb.Append("</svg>");
+        return new MarkupString(sb.ToString());
+    }
+
+    [Obsolete("Replaced by BuildMeetingVisual")]
     private MarkupString BuildMeetingMovementSvg(Encounter enc, bool isPreview = false)
     {
         const int W = 500, padL = 55, padR = 15, plotW = W - padL - padR;

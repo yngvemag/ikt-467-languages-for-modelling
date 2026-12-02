@@ -718,6 +718,350 @@ details > .influencer-summary .param-section-label {
 }
 
 /* ─────────────────────────────────────────────────
+   MEETING DEMO BUTTON  (compact, blue-bordered pill)
+───────────────────────────────────────────────── */
+.meeting-demo-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-left: auto;
+    padding: 0.22rem 0.65rem;
+    background: transparent;
+    border: 1.5px solid var(--app-primary);
+    border-radius: 0.4rem;
+    color: var(--app-primary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+}
+.meeting-demo-btn:hover {
+    background: var(--app-primary);
+    color: #fff;
+}
+
+/* ─────────────────────────────────────────────────
+   DEMO MODE — split layout
+───────────────────────────────────────────────── */
+.demo-split {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 1rem;
+    align-items: start;
+    margin-top: 4px;
+}
+@media (max-width: 540px) {
+    .demo-split { grid-template-columns: 1fr; }
+}
+
+/* ── Left panel ── */
+.demo-left {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.demo-right {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* Agent block */
+.demo-agent-block,
+.demo-param-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.demo-agent-header,
+.demo-param-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    line-height: 1.2;
+}
+.demo-agent-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    color: white;
+    font-size: 0.7rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.demo-agent-name,
+.demo-param-name {
+    flex: 1;
+    font-weight: 600;
+    color: var(--app-ink);
+    font-size: 0.78rem;
+}
+.demo-agent-val {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--app-muted);
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+/* Divider */
+.demo-divider {
+    height: 1px;
+    background: var(--app-border);
+    opacity: 0.4;
+    margin: 2px 0;
+}
+
+/* Range slider */
+.demo-range {
+    width: 100%;
+    accent-color: var(--app-primary);
+    cursor: pointer;
+    height: 4px;
+    margin: 0;
+}
+
+/* Interaction status chip */
+.demo-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 7px 9px;
+    border-radius: 0.5rem;
+    border: 1.5px solid;
+}
+.demo-status--interact {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #15803d;
+}
+.demo-status--blocked {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+.demo-status-icon {
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+.demo-status-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.demo-status-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+.demo-status-detail {
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+    font-family: ui-monospace, Consolas, monospace;
+}
+
+/* Action buttons */
+.demo-actions {
+    display: flex;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+.demo-simulate-btn {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.9rem;
+    background: var(--app-primary);
+    color: #fff;
+    border: none;
+    border-radius: 0.55rem;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(37,99,235,0.3);
+    transition: background 0.1s, box-shadow 0.1s;
+}
+.demo-simulate-btn:hover {
+    background: var(--app-primary-dark);
+    box-shadow: 0 3px 12px rgba(37,99,235,0.4);
+}
+.demo-simulate-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+    box-shadow: none;
+}
+.demo-back-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.75rem;
+    background: transparent;
+    color: var(--app-primary);
+    border: 1.5px solid var(--app-primary);
+    border-radius: 0.55rem;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+}
+.demo-back-btn:hover {
+    background: var(--app-primary);
+    color: #fff;
+}
+.demo-reset-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.75rem;
+    background: transparent;
+    color: var(--app-muted);
+    border: 1.5px solid var(--app-border);
+    border-radius: 0.55rem;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.1s, color 0.1s;
+}
+.demo-reset-btn:hover {
+    border-color: var(--app-ink);
+    color: var(--app-ink);
+}
+
+/* Influencer mode toggle */
+.demo-mode-toggle {
+    display: flex;
+    align-items: center;
+    padding: 2px 0 4px;
+}
+.demo-toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--app-ink);
+    cursor: pointer;
+    user-select: none;
+}
+.demo-toggle-label input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--app-primary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+/* Before / after position bars */
+.demo-bars-section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.demo-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.demo-bar-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--app-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    width: 38px;
+    flex-shrink: 0;
+}
+.demo-bar-track {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ─────────────────────────────────────────────────
+   MEETING FORMULA BAR  (key info above/below SVG)
+───────────────────────────────────────────────── */
+.meeting-formula {
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 0.82rem;
+    color: var(--app-ink);
+    background: var(--app-surface-raised);
+    border: 1px solid var(--app-border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+}
+.meeting-formula--interact {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #14532d;
+}
+.meeting-formula--blocked {
+    background: #fff5f5;
+    border-color: #fca5a5;
+    color: #7f1d1d;
+}
+
+/* ─────────────────────────────────────────────────
+   MEETING AGENT SUMMARY  (opinion values below SVG)
+───────────────────────────────────────────────── */
+.meeting-agent-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+}
+.meeting-agent-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+.mas-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    color: white;
+    font-weight: 700;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+.mas-id {
+    font-weight: 600;
+    min-width: 48px;
+}
+.mas-val {
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+.mas-arrow {
+    color: var(--app-muted);
+}
+.mas-val--after {
+    font-weight: 700;
+}
+}
+
+/* ─────────────────────────────────────────────────
    STEP CONTROLS CARD
 ───────────────────────────────────────────────── */
 .step-controls-card {
@@ -810,6 +1154,18 @@ details > .influencer-summary .param-section-label {
     border-color: #d4cfc9;
     box-shadow: none;
     opacity: 1;
+}
+
+/* Reset / exit step mode — amber-tinted, clearly distinct from nav buttons */
+.transport-btn--reset {
+    border-color: #d97706;
+    color: #b45309;
+    margin-left: 0.5rem;   /* small gap to separate from nav group */
+}
+.transport-btn--reset:hover:not(:disabled) {
+    background: #fffbeb;
+    border-color: #b45309;
+    color: #92400e;
 }
 
 /* Step counter below the transport buttons */
