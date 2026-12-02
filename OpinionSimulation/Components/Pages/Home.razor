@@ -638,7 +638,7 @@
                                         <span>Snapshots</span>
                                         <span class="text-body-secondary">periodic population views, not individual steps</span>
                                     }
-                                    <button class="btn btn-link btn-sm p-0 ms-auto" @onclick="ReplayExit">✕ Exit</button>
+                                    <button class="snapshot-exit-btn" @onclick="ReplayExit">✕ Exit snapshots</button>
                                 </div>
                                 <input type="range" class="seek-slider"
                                        min="0" max="@(_replaySnapshots.Count - 1)"
@@ -832,8 +832,9 @@
     private string? _errorMessage;
     private CancellationTokenSource? _cts;
     private int _runGeneration;
+    private long _lastProgressRenderTick;   // throttle: suppress renders closer than 150 ms apart
 
-    private int _distributionBins = 10;
+    private int _distributionBins = 100;
     private bool _showDotPlot = true;
     private bool _isStepMode;
     private bool _stepModeActive;
@@ -993,6 +994,10 @@
         try
         {
             int thisGen = ++_runGeneration;
+            _lastProgressRenderTick = 0;
+            // Buffer time-series points locally; they are flushed into _timeSeriesData on each
+            // throttled render so the chart only receives a reference change ~6-7 times per second.
+            var pendingTimeSeries = new List<TimeSeriesPoint>();
             var progress = new Progress<SimulationProgress>(p =>
             {
                 // Progress<T> already marshals to the Blazor SynchronizationContext captured at
@@ -1002,14 +1007,24 @@
                 _progressPercent = (int)(100.0 * p.Step / p.TotalSteps);
                 _clusterCount = p.ClusterCount;
                 _meanOpinion = p.MeanOpinion;
-                // Create a new list so Radzen's chart detects the reference change and re-renders
-                _timeSeriesData = [.._timeSeriesData, new(p.Step.ToString(), p.MeanOpinion)];
+                pendingTimeSeries.Add(new(p.Step.ToString(), p.MeanOpinion));
                 if (p.Opinions is not null)
                 {
                     _liveOpinions = [.. p.Opinions];
                     if (!_showDotPlot) BuildBarData(_liveOpinions);
                 }
-                StateHasChanged();
+                // Throttle: only push a render at most every 150 ms to prevent rapid full-page
+                // re-renders from blinking the inspect area.
+                long now = Environment.TickCount64;
+                if (now - _lastProgressRenderTick >= 150)
+                {
+                    _lastProgressRenderTick = now;
+                    // Flush buffered series points as a new list so Radzen detects the reference
+                    // change and re-renders the chart.
+                    _timeSeriesData = [.._timeSeriesData, ..pendingTimeSeries];
+                    pendingTimeSeries.Clear();
+                    StateHasChanged();
+                }
             });
 
             _lastResult = await Orchestrator.RunAsync(_editConfig, _selectedModelName, progress, _cts.Token);

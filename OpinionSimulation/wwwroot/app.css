@@ -694,6 +694,29 @@ details > .influencer-summary .param-section-label {
     font-size: 0.72rem;
 }
 
+.snapshot-exit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-left: auto;
+    padding: 0.22rem 0.65rem;
+    background: #f3e8ff;
+    border: 1.5px solid #d8b4fe;
+    border-radius: 0.4rem;
+    color: #6b21a8;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s, color 0.1s;
+    white-space: nowrap;
+}
+.snapshot-exit-btn:hover {
+    background: #ede9fe;
+    border-color: #a855f7;
+    color: #581c87;
+}
+
 /* ─────────────────────────────────────────────────
    STEP CONTROLS CARD
 ───────────────────────────────────────────────── */
