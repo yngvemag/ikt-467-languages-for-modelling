@@ -78,7 +78,8 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
         await using var conn = dbFactory.CreateConnection();
         var rows = await conn.QueryAsync<DbRow>(
             """
-            SELECT Id, ConfigurationId, StartedAt, FinishedAt, LogFilePath, Status
+            SELECT Id, ConfigurationId, StartedAt, FinishedAt, LogFilePath, Status,
+                   (EncountersBlob IS NOT NULL AND LENGTH(EncountersBlob) > 0) AS HasEncounters
             FROM RunLogs
             ORDER BY StartedAt DESC
             LIMIT @Limit
@@ -92,7 +93,8 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
         await using var conn = dbFactory.CreateConnection();
         var rows = await conn.QueryAsync<DbRow>(
             """
-            SELECT Id, ConfigurationId, StartedAt, FinishedAt, LogFilePath, Status
+            SELECT Id, ConfigurationId, StartedAt, FinishedAt, LogFilePath, Status,
+                   (EncountersBlob IS NOT NULL AND LENGTH(EncountersBlob) > 0) AS HasEncounters
             FROM RunLogs
             WHERE ConfigurationId = @ConfigId
             ORDER BY StartedAt DESC
@@ -139,7 +141,8 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
         FinishedAt = r.FinishedAt is null ? null : DateTime.Parse(r.FinishedAt),
         LogFilePath = r.LogFilePath,
         Status = r.Status,
-        ResultJson = null
+        ResultJson = null,
+        HasEncounters = r.HasEncounters != 0
     };
 
     private sealed record DbRow(
@@ -148,7 +151,8 @@ public sealed class RunLogRepository(IDbConnectionFactory dbFactory) : IRunLogRe
         string StartedAt,
         string? FinishedAt,
         string LogFilePath,
-        string Status);
+        string Status,
+        long HasEncounters);
 
     private sealed record ResultRow(string? ResultJson, byte[]? EncountersBlob, byte[]? SnapshotsBlob);
 }

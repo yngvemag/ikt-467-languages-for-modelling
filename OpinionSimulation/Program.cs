@@ -9,6 +9,10 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Enable static web assets when running with dotnet run outside Development
+// (e.g. ASPNETCORE_ENVIRONMENT=Production). Not needed for published output.
+builder.WebHost.UseStaticWebAssets();
+
 // ── Global application logger ────────────────────────────────────────────────
 var logsDir = Path.Combine(builder.Environment.ContentRootPath, "logs");
 Directory.CreateDirectory(logsDir);
@@ -54,6 +58,7 @@ builder.Services.AddScoped<SimulationOrchestrator>();
 
 // ── Experiment runner — scoped ───────────────────────────────────
 builder.Services.AddScoped<ExperimentRunner>();
+
 
 var app = builder.Build();
 

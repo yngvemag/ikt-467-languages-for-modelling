@@ -9,4 +9,5 @@ public sealed class RunLogEntry
     public string LogFilePath { get; set; } = "";
     public string Status { get; set; } = "";
     public string? ResultJson { get; set; }
+    public bool HasEncounters { get; set; }
 }

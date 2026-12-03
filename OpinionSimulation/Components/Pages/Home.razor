@@ -1000,7 +1000,7 @@
                                                         @onclick="@(() => LoadFromHistory(e))">Load</button>
                                                 <button class="history-action-btn history-action-btn--snap"
                                                         @onclick="@(() => SnapshotReplayFromHistory(e))">Snap Replay</button>
-                                                @if (System.IO.Path.GetFileName(e.LogFilePath ?? "").StartsWith("replay_"))
+                                                @if (e.HasEncounters)
                                                 {
                                                     <button class="history-action-btn history-action-btn--replay"
                                                             @onclick="@(() => ReplayFromHistory(e))">Replay</button>
