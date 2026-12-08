@@ -1,0 +1,97 @@
+<mxfile host="65bd71144e">
+    <diagram id="architecture-overview" name="Opinion Simulation Architecture">
+        <mxGraphModel dx="1376" dy="994" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;fontSize=22;fontStyle=1;fontColor=#243447;" value="Opinion Simulation — Architecture Overview" vertex="1">
+                    <mxGeometry height="35" width="700" x="40" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="subtitle" parent="1" style="text;html=1;align=left;fontSize=12;fontColor=#64748b;" value="High-level application boundaries and primary dependencies" vertex="1">
+                    <mxGeometry height="25" width="700" x="42" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="uiLayer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#edf4ff;strokeColor=#5479ae;dashed=1;verticalAlign=top;align=left;fontStyle=1;fontSize=14;spacingTop=10;spacingLeft=12;" value="Presentation" vertex="1">
+                    <mxGeometry height="125" width="1320" x="40" y="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="home" parent="uiLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="Home.razor&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;single simulation · step mode · replay&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="55" width="260" x="40" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="experiments" parent="uiLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="Experiments.razor&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;variants · batch runs · results&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="55" width="260" x="350" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="blazor" parent="uiLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" value="Blazor Server&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;interactive UI and dependency injection&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="55" width="260" x="801" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="appLayer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=top;align=left;fontStyle=1;fontSize=14;spacingTop=10;spacingLeft=12;" value="Application services" vertex="1">
+                    <mxGeometry height="125" width="1320" x="40" y="275" as="geometry"/>
+                </mxCell>
+                <mxCell id="orchestrator" parent="appLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="SimulationOrchestrator&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;run lifecycle · step mode · replay&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="55" width="300" x="180" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="runner" parent="appLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=13;" value="ExperimentRunner&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;variants × seeds · assertions · aggregation&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="55" width="320" x="720" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="domainLayer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0f8f6;strokeColor=#508679;dashed=1;verticalAlign=top;align=left;fontStyle=1;fontSize=14;spacingTop=10;spacingLeft=12;" value="Simulation and domain" vertex="1">
+                    <mxGeometry height="135" width="1320" x="40" y="440" as="geometry"/>
+                </mxCell>
+                <mxCell id="model" parent="domainLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" value="DiscreteOpinionModel&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;bounded-confidence interactions&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="60" width="300" x="80" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="domain" parent="domainLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" value="Domain models&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;agents · configurations · encounters · results&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="510" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="analysis" parent="domainLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" value="ClusterAnalyzer&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;final opinion grouping&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="60" width="260" x="970" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="infraLayer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;verticalAlign=top;align=left;fontStyle=1;fontSize=14;spacingTop=10;spacingLeft=12;" value="Infrastructure" vertex="1">
+                    <mxGeometry height="135" width="1320" x="40" y="615" as="geometry"/>
+                </mxCell>
+                <mxCell id="repos" parent="infraLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;" value="Repositories&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;configurations · run logs · experiments&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="60" width="320" x="100" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="sqlite" parent="infraLayer" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=13;" value="SQLite&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;opinions.db · JSON and replay blobs&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="70" width="260" x="550" y="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="logging" parent="infraLayer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=13;" value="SerilogRunLogger&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;rolling run log files&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="60" width="260" x="940" y="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="home" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="orchestrator" value="invokes">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="experiments" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="runner" value="invokes">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="791.5" y="182.5"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="orchestrator" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="model" value="runs">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="runner" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="model" value="creates models">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="model" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="domain" value="uses">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="model" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="analysis" value="analyzes">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="runner" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="repos" value="persists results">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="repos" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="sqlite" value="reads/writes">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="orchestrator" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="logging" value="logs runs">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="370" y="413"/>
+                            <mxPoint x="1110" y="413"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

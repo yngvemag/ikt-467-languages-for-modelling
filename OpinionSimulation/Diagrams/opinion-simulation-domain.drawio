@@ -1,0 +1,84 @@
+<mxfile host="65bd71144e">
+    <diagram id="domain" name="Opinion Simulation Domain">
+        <mxGraphModel dx="1566" dy="1131" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" parent="1" style="text;html=1;align=left;fontSize=22;fontStyle=1;fontColor=#243447;" value="Opinion Simulation — Domain Model" vertex="1">
+                    <mxGeometry height="35" width="600" x="217" y="63" as="geometry"/>
+                </mxCell>
+                <mxCell id="experiment" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;spacing=10;" value="&lt;b&gt;ExperimentDefinition&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;purpose · repetitions · seed strategy&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="250" x="217" y="133" as="geometry"/>
+                </mxCell>
+                <mxCell id="variant" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;spacing=10;" value="&lt;b&gt;ExperimentVariant&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;configuration + expectations&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="250" x="217" y="243" as="geometry"/>
+                </mxCell>
+                <mxCell id="config" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=14;spacing=10;" value="&lt;b&gt;ExperimentConfiguration&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;population · thresholds · steps · seed&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="280" x="508" y="243" as="geometry"/>
+                </mxCell>
+                <mxCell id="run" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;spacing=10;" value="&lt;b&gt;SimulationRun&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;one execution of a configured model&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="280" x="508" y="354" as="geometry"/>
+                </mxCell>
+                <mxCell id="population" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=14;spacing=10;" value="&lt;b&gt;Population&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;collection of interacting agents&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="250" x="225" y="470" as="geometry"/>
+                </mxCell>
+                <mxCell id="agent" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;spacing=10;" value="&lt;b&gt;Agent&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;opinion · susceptibility&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="220" x="240" y="579" as="geometry"/>
+                </mxCell>
+                <mxCell id="influencer" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;spacing=10;" value="&lt;b&gt;InfluencerAgent&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;target · reach · strength · resistance&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="250" x="225" y="700" as="geometry"/>
+                </mxCell>
+                <mxCell id="encounter" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=14;spacing=10;" value="&lt;b&gt;Encounter&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;pair · before/after opinions · interaction&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="250" x="933" y="354" as="geometry"/>
+                </mxCell>
+                <mxCell id="result" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=14;spacing=10;" value="&lt;b&gt;RunResult&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;final opinions · mean · clusters · history&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="280" x="508" y="476" as="geometry"/>
+                </mxCell>
+                <mxCell id="cluster" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=14;spacing=10;" value="&lt;b&gt;OpinionCluster&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#475569&quot;&gt;center + member count&lt;/font&gt;" vertex="1">
+                    <mxGeometry height="75" width="250" x="925" y="476" as="geometry"/>
+                </mxCell>
+                <mxCell id="e1" edge="1" parent="1" source="experiment" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="variant" value="contains variants">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e2" edge="1" parent="1" source="variant" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="config" value="uses">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e3" edge="1" parent="1" source="config" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="run" value="configures">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e4" edge="1" parent="1" source="run" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="population" value="creates">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e5" edge="1" parent="1" source="population" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="agent" value="contains">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e6" edge="1" parent="1" source="influencer" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=0;fontSize=11;fontColor=#475569;" target="agent" value="specializes">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e7" edge="1" parent="1" source="run" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="encounter" value="records meetings as">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="e8" edge="1" parent="1" source="run" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="result" value="produces">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="736" y="459" as="sourcePoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="e9" edge="1" parent="1" source="result" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;endArrow=block;endFill=1;fontSize=11;fontColor=#475569;" target="cluster" value="groups final opinions into">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#94a3b8;verticalAlign=top;fontStyle=1;fontSize=12;" value="Legend" vertex="1">
+                    <mxGeometry height="75" width="320" x="863" y="709" as="geometry"/>
+                </mxCell>
+                <mxCell id="leg1" parent="legend" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;align=left;" value="Experiment" vertex="1">
+                    <mxGeometry height="22" width="90" x="10" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="leg2" parent="legend" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;align=left;" value="Simulation" vertex="1">
+                    <mxGeometry height="22" width="90" x="110" y="25" as="geometry"/>
+                </mxCell>
+                <mxCell id="leg3" parent="legend" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11;align=left;" value="Agent / event" vertex="1">
+                    <mxGeometry height="22" width="100" x="210" y="25" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
